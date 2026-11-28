@@ -13,6 +13,10 @@ import { env } from "@/lib/env";
 import * as schema from "./schema";
 
 export type Db = ReturnType<typeof drizzle<typeof schema>>;
+/** A database transaction (everything inside it is saved together, or not at all). */
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+/** Functions that work both inside and outside a transaction accept this. */
+export type DbOrTx = Db | Tx;
 
 const globalForDb = globalThis as unknown as { sql?: postgres.Sql; db?: Db };
 

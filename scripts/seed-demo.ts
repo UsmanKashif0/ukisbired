@@ -329,6 +329,7 @@ async function seedBusiness(db: Db, spec: DemoBusinessSpec) {
 
   // --- Class sessions (gym only), generated from the weekly timetable ---
   const sessionsByResourceDay = new Map<string, { start: number; end: number }[]>();
+  let madeFullClass = false;
   if (spec.type === "gym") {
     for (let d = -PAST_DAYS; d <= FUTURE_DAYS; d++) {
       const date = addDays(today, d);
@@ -354,15 +355,18 @@ async function seedBusiness(db: Db, spec: DemoBusinessSpec) {
           { start: startMin, end: startMin + svc.minutes },
         ]);
 
-        // Fill the class. Make the next upcoming Yoga class FULL to show "closed when full".
+        // Fill the class with a realistic number of people.
         const isPast = startsAt < now;
-        const makeFull = !isPast && si === 1 && d >= 0 && d <= 3;
+        // Make the FIRST upcoming Yoga class completely full, to show "closes when full".
+        const makeFull = !isPast && si === 1 && !madeFullClass;
+        if (makeFull) madeFullClass = true;
         const seats = makeFull ? svc.capacity! : between(Math.floor(svc.capacity! * 0.3), svc.capacity! - 2);
         const attendees = [...customerRows].sort(() => rand() - 0.5).slice(0, seats);
         for (const c of attendees) {
           addBooking({
             customerId: c.id,
-            status: isPast ? pastStatus(repeatOffenders.has(c.id)) : futureStatus(),
+            // (no random cancellations in the full class, or it wouldn't be full)
+            status: isPast ? pastStatus(repeatOffenders.has(c.id)) : makeFull ? "confirmed" : futureStatus(),
             items: [
               {
                 serviceId: serviceRows[si].id,

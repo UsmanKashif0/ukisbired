@@ -39,6 +39,22 @@ demo businesses and never touches real ones.
 The password is `DEMO_PASSWORD` from `.env.local`, or `demo12345` if that is empty.
 All demo phone numbers are fake (`0300-0001xxx` style), so don't send messages to them.
 
+## How booking works (the booking engine)
+
+All booking logic lives in [`src/lib/booking/`](src/lib/booking/index.ts):
+
+- **Free slots** = working hours − time off − existing bookings − classes the staff member teaches
+  − minimum notice. Online customers only ever see slots that pass all of these checks.
+- **No double booking:** the app checks first, and the database refuses overlaps as a final guard.
+  If two people book the same slot at the same moment, one gets it and the other sees
+  "Sorry, that time was just booked".
+- **Reschedule** frees the old slot and takes the new one in a single transaction:
+  if the new time fails, the old booking stays exactly as it was.
+- **Gym classes** lock the class while a seat is being taken, so a class can never go over
+  capacity. Full classes close automatically, and a cancellation reopens a seat.
+- **Online rules** (minimum notice, how far ahead, 15-minute grid) apply to customers.
+  Staff can book walk-ins "now", up to 30 minutes late.
+
 ## Database
 
 See [docs/database.md](docs/database.md) for a plain-English tour of every table.
