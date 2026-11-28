@@ -281,13 +281,20 @@ async function seedBusiness(db: Db, spec: DemoBusinessSpec) {
     status: Status;
     items: { serviceId: string; resourceId: string; startsAt: Date; endsAt: Date; classSessionId?: string }[];
     recoveredFromBookingId?: string;
+    createdAt?: Date;
   }) {
     const id = randomUUID();
     const startsAt = opts.items[0].startsAt;
     const endsAt = opts.items[opts.items.length - 1].endsAt;
     // Booked 2 hours to 6 days before the appointment (but never in the future).
-    const createdAt = new Date(Math.min(now.getTime(), startsAt.getTime() - between(2, 144) * 3600_000));
+    const createdAt =
+      opts.createdAt ??
+      new Date(Math.min(now.getTime(), startsAt.getTime() - between(2, 144) * 3600_000));
     const cancelled = opts.status === "cancelled";
+    // Cancelled 1 hour before the appointment, or "just now" for upcoming ones.
+    const cancelledAt = cancelled
+      ? new Date(Math.max(createdAt.getTime(), Math.min(now.getTime(), startsAt.getTime() - 3600_000)))
+      : null;
     bookingRows.push({
       id,
       businessId,
@@ -299,7 +306,7 @@ async function seedBusiness(db: Db, spec: DemoBusinessSpec) {
       createdAt,
       updatedAt: createdAt,
       confirmedAt: ["confirmed", "arrived", "completed"].includes(opts.status) && chance(0.7) ? createdAt : null,
-      cancelledAt: cancelled ? new Date(Math.min(now.getTime(), startsAt.getTime() - 3600_000)) : null,
+      cancelledAt,
       cancelledBy: cancelled ? pick(["customer", "customer", "staff"]) : null,
       recoveredFromBookingId: opts.recoveredFromBookingId,
     });
@@ -313,7 +320,7 @@ async function seedBusiness(db: Db, spec: DemoBusinessSpec) {
         active: !cancelled,
       });
     }
-    return id;
+    return { id, cancelledAt };
   }
 
   const appointmentServices = spec.services
@@ -409,17 +416,23 @@ async function seedBusiness(db: Db, spec: DemoBusinessSpec) {
           const isPast = startsAt < now;
           const customer = pick(regulars);
           const status = isPast ? pastStatus(repeatOffenders.has(customer.id)) : futureStatus();
-          const bookingId = addBooking({ customerId: customer.id, status, items });
+          const original = addBooking({ customerId: customer.id, status, items });
 
           // About half of cancelled slots get rebooked by someone else = "slots recovered".
-          if (status === "cancelled" && chance(0.5)) {
+          // The new booking is made AFTER the cancellation (and before the appointment).
+          if (original.cancelledAt && chance(0.5)) {
             const other = pick(regulars.filter((c) => c.id !== customer.id));
-            addBooking({
-              customerId: other.id,
-              status: isPast ? "completed" : "booked",
-              items,
-              recoveredFromBookingId: bookingId,
-            });
+            const cancelledMs = original.cancelledAt.getTime();
+            const latest = Math.min(now.getTime(), startsAt.getTime());
+            if (latest > cancelledMs) {
+              addBooking({
+                customerId: other.id,
+                status: isPast ? "completed" : "booked",
+                items,
+                recoveredFromBookingId: original.id,
+                createdAt: new Date(cancelledMs + rand() * (latest - cancelledMs)),
+              });
+            }
           }
           cursor += total;
         }

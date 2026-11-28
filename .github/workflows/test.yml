@@ -18,12 +18,12 @@ jobs:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/booking_test
       TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/booking_test
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npm run lint
-      - run: npx tsc --noEmit
+      - run: npm run typecheck
       - run: npm test
