@@ -1,0 +1,78 @@
+/** CUSTOMER PROFILE: contact, stats and full booking history. */
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { NoShowFlag, StatusBadge } from "@/components/status-badge";
+import { Card, EmptyState, LinkButton, PageTitle } from "@/components/ui";
+import { requireAdmin } from "@/lib/auth/current";
+import { getDb } from "@/lib/db/client";
+import { getCustomerProfile } from "@/lib/dashboard/queries";
+import { dateAndTime, phoneDisplay } from "@/lib/format";
+import { RenameForm } from "./rename-form";
+
+export default async function CustomerPage({ params }: PageProps<"/dashboard/customers/[id]">) {
+  const { business } = await requireAdmin();
+  const { id } = await params;
+  if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
+  const profile = await getCustomerProfile(getDb(), business.id, id);
+  if (!profile) notFound();
+  const { customer, history, stats } = profile;
+  const tz = business.timezone;
+
+  return (
+    <>
+      <PageTitle
+        title={customer.name}
+        subtitle={phoneDisplay(customer.phone)}
+        action={customer.phone ? <LinkButton href={`/dashboard/bookings/new?customer=${customer.id}`}>+ Book</LinkButton> : undefined}
+      />
+
+      <div className="space-y-4">
+        <Card>
+          <div className="flex flex-wrap items-center gap-2">
+            <NoShowFlag count={stats.noShows} />
+            {customer.optedOutAt && (
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">Opted out of messages</span>
+            )}
+          </div>
+          <dl className="mt-2 grid grid-cols-4 gap-2 text-center">
+            {[
+              ["Visits", stats.completed],
+              ["Upcoming", stats.upcoming],
+              ["No-shows", stats.noShows],
+              ["Cancelled", stats.cancelled],
+            ].map(([label, value]) => (
+              <div key={label} className="rounded-lg bg-slate-50 py-2">
+                <dt className="text-[11px] text-slate-500">{label}</dt>
+                <dd className="text-lg font-semibold">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          {customer.phone && <RenameForm customerId={customer.id} name={customer.name} />}
+        </Card>
+
+        <section>
+          <h2 className="mb-2 text-sm font-semibold tracking-wide text-slate-500 uppercase">Booking history</h2>
+          {history.length === 0 ? (
+            <EmptyState title="No bookings yet" />
+          ) : (
+            <ul className="divide-y divide-slate-100 rounded-xl bg-white ring-1 ring-slate-200">
+              {history.map((b) => (
+                <li key={b.id}>
+                  <Link href={`/dashboard/bookings/${b.id}`} className="flex items-center gap-3 px-4 py-3 text-sm">
+                    <div className="min-w-0 flex-1">
+                      <div className="font-medium">{dateAndTime(b.startsAt, tz)}</div>
+                      <div className="truncate text-slate-500">
+                        {b.services} · {b.staff}
+                      </div>
+                    </div>
+                    <StatusBadge status={b.status} />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    </>
+  );
+}

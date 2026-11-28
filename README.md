@@ -39,6 +39,25 @@ demo businesses and never touches real ones.
 The password is `DEMO_PASSWORD` from `.env.local`, or `demo12345` if that is empty.
 All demo phone numbers are fake (`0300-0001xxx` style), so don't send messages to them.
 
+## Staff dashboard
+
+Open <http://localhost:3000> and sign in (demo: `admin@demo-clinic.test` / `demo12345`).
+It's designed for phones:
+
+| Tab | What it does |
+|---|---|
+| **Today** | The day's appointments in time order, with quick buttons: Confirm, Arrived, Done, No-show, Cancel. Use ‹ › for other days, and the chips to filter by staff member. |
+| **Week** | Seven days at a glance. Tap a day to open it. |
+| **New** (+) | Phone and walk-in bookings. Type the phone number first: a returning customer's name fills in automatically, and staff are warned if they often don't show up. Pick a service, staff member, day and one of the free times, then Save. |
+| **Classes** | (Gyms only.) Class sessions with seats left. Tap a class to add members. Full classes close automatically. |
+| **Customers** | Search by phone (any format, even partial) or name, and see each customer's full booking history. |
+
+Customers with 2 or more no-shows get a ⚠ warning. They are only flagged, never blocked.
+
+**Login security:** there is one login per business. Passwords are stored as scrypt hashes, and
+the login cookie is `httpOnly` and lasts 30 days. Logging out ends the session straight away.
+After 10 wrong passwords in 15 minutes, that email is locked out for 15 minutes.
+
 ## How booking works (the booking engine)
 
 All booking logic lives in [`src/lib/booking/`](src/lib/booking/index.ts):
