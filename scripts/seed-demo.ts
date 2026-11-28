@@ -258,7 +258,8 @@ async function seedBusiness(db: Db, spec: DemoBusinessSpec) {
   const customerRows = await db
     .insert(customers)
     .values(
-      Array.from({ length: 60 }, (_, i) => ({
+      // ~250 customers so each visits a realistic 2-4 times in 5 weeks.
+      Array.from({ length: 250 }, (_, i) => ({
         businessId,
         name: `${pick(FIRST)} ${pick(LAST)}`,
         phone: `+92300${spec.phonePrefix}${String(i).padStart(3, "0")}`,
@@ -267,7 +268,7 @@ async function seedBusiness(db: Db, spec: DemoBusinessSpec) {
     .returning();
   // A few customers who keep not showing up, so the "repeat no-show" flag has something to show.
   const repeatOffenders = new Set(customerRows.slice(0, 3).map((c) => c.id));
-  const regulars = customerRows.slice(0, 40); // most visits come from regular customers
+  const regulars = customerRows.slice(0, 220); // the rest are new, only in gym classes
 
   const today = localToday(TZ);
   const now = new Date();
