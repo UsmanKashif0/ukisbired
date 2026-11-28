@@ -1,7 +1,515 @@
 /**
- * Database tables (Drizzle ORM).
+ * DATABASE TABLES
+ * ===============
+ * Written with Drizzle ORM: each `pgTable(...)` below is one Postgres table.
+ * After changing this file run `npm run db:generate` to create a migration.
  *
- * Milestone 1: empty on purpose. All the real tables (businesses, resources,
- * services, bookings, ...) arrive in Milestone 2.
+ * Big rules this schema follows:
+ * 1. Multi-business: every business-owned table has `business_id`, and every
+ *    query in the app filters by it. One database can serve many clients.
+ * 2. Times: every moment (`timestamp with time zone`) is stored in UTC.
+ *    Weekly working hours are stored as "minutes after local midnight".
+ * 3. Privacy: we store ONLY name, phone and appointment info. There are no
+ *    notes or medical fields anywhere, on purpose.
+ * 4. Some rules can't be expressed in Drizzle (the "no overlapping bookings"
+ *    rule, row-level security). They live in a hand-written migration:
+ *    drizzle/0001_constraints.sql.
  */
-export {};
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  smallint,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+// ---------------------------------------------------------------------------
+// Small helpers so every table looks the same
+// ---------------------------------------------------------------------------
+const id = () => uuid("id").primaryKey().defaultRandom();
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+const ts = (name: string) => timestamp(name, { withTimezone: true });
+const businessId = () =>
+  uuid("business_id")
+    .notNull()
+    .references(() => businesses.id, { onDelete: "cascade" });
+
+// ---------------------------------------------------------------------------
+// Enums (fixed lists of allowed values)
+// ---------------------------------------------------------------------------
+export const businessType = pgEnum("business_type", ["clinic", "salon", "gym"]);
+
+/** click_to_send = staff tap a button that opens WhatsApp (free).
+ *  automated     = the server sends through a provider (WhatsApp API / SMS). */
+export const messagingMode = pgEnum("messaging_mode", ["click_to_send", "automated"]);
+
+/** appointment = one customer at a time (doctor visit, haircut, 1-on-1 training).
+ *  class       = a group session with a capacity (gym class). */
+export const serviceKind = pgEnum("service_kind", ["appointment", "class"]);
+
+export const bookingStatus = pgEnum("booking_status", [
+  "booked", // created, customer hasn't confirmed yet
+  "confirmed", // customer tapped "Confirm"
+  "arrived", // customer is at the business
+  "completed", // visit finished
+  "no_show", // customer didn't come
+  "cancelled", // cancelled by customer or staff (slot is free again)
+]);
+
+export const bookingSource = pgEnum("booking_source", ["online", "phone", "walk_in"]);
+
+export const messageKind = pgEnum("message_kind", ["booking_received", "reminder"]);
+
+export const scheduledMessageStatus = pgEnum("scheduled_message_status", [
+  "pending", // waiting for its send time
+  "sending", // the reminder job is sending it right now
+  "sent", // done
+  "failed", // the provider said no (e.g. invalid number)
+  "skipped", // not needed any more (booking cancelled, customer opted out...)
+  "needs_check", // job crashed mid-send: staff should check, we never auto-resend
+]);
+
+export const messageChannel = pgEnum("message_channel", [
+  "whatsapp_click", // Mode A: staff tapped a wa.me link
+  "whatsapp_api", // Mode B: WhatsApp Business API provider
+  "sms", // Mode B: SMS gateway
+  "console", // Mode B: test provider that just prints messages
+]);
+
+export const messageLogStatus = pgEnum("message_log_status", ["sent", "failed"]);
+
+// ---------------------------------------------------------------------------
+// businesses: one row per client (a clinic, salon or gym)
+// ---------------------------------------------------------------------------
+export const businesses = pgTable("businesses", {
+  id: id(),
+  /** Used in the public link: /book/<slug>  e.g. /book/glow-salon */
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  type: businessType("type").notNull(),
+  /** Shown to customers in messages ("call us on ..."). */
+  phone: text("phone"),
+  address: text("address"),
+  timezone: text("timezone").notNull().default("Asia/Karachi"),
+  /** Customers can't book online less than this many minutes ahead. */
+  minNoticeMinutes: integer("min_notice_minutes").notNull().default(60),
+  /** How far ahead customers can book online. */
+  maxAdvanceDays: integer("max_advance_days").notNull().default(30),
+  /** Gap between offered start times on the booking page (15 = 10:00, 10:15, ...). */
+  slotStepMinutes: integer("slot_step_minutes").notNull().default(15),
+  messagingMode: messagingMode("messaging_mode").notNull().default("click_to_send"),
+  createdAt: createdAt(),
+});
+
+// ---------------------------------------------------------------------------
+// admin_users + admin_sessions: the ONE login per business
+// ---------------------------------------------------------------------------
+export const adminUsers = pgTable("admin_users", {
+  id: id(),
+  businessId: businessId(),
+  email: text("email").notNull().unique(),
+  /** Never the real password: a salted scrypt hash (see src/lib/auth/password.ts). */
+  passwordHash: text("password_hash").notNull(),
+  createdAt: createdAt(),
+});
+
+export const adminSessions = pgTable(
+  "admin_sessions",
+  {
+    id: id(),
+    adminUserId: uuid("admin_user_id")
+      .notNull()
+      .references(() => adminUsers.id, { onDelete: "cascade" }),
+    /** SHA-256 of the cookie value. If the DB leaks, the cookies still can't be used. */
+    tokenHash: text("token_hash").notNull().unique(),
+    expiresAt: ts("expires_at").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("admin_sessions_user_idx").on(t.adminUserId)],
+);
+
+// ---------------------------------------------------------------------------
+// resources: who gets booked – doctors, stylists, trainers
+// ---------------------------------------------------------------------------
+export const resources = pgTable(
+  "resources",
+  {
+    id: id(),
+    businessId: businessId(),
+    name: text("name").notNull(), // "Dr. Ayesha Khan"
+    title: text("title"), // "Dentist", "Senior Stylist", "Trainer"
+    active: boolean("active").notNull().default(true),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [index("resources_business_idx").on(t.businessId)],
+);
+
+// ---------------------------------------------------------------------------
+// services: what can be booked – "Consultation 15 min", "Facial 60 min", "Yoga class"
+// ---------------------------------------------------------------------------
+export const services = pgTable(
+  "services",
+  {
+    id: id(),
+    businessId: businessId(),
+    name: text("name").notNull(),
+    kind: serviceKind("kind").notNull().default("appointment"),
+    durationMinutes: integer("duration_minutes").notNull(),
+    /** Shown only for information; there are no online payments in the MVP. */
+    pricePkr: integer("price_pkr"),
+    /** Default capacity for new class sessions (classes only). */
+    defaultCapacity: integer("default_capacity"),
+    /** false = phone/walk-in only (e.g. gym classes). Hidden on the public page. */
+    bookableOnline: boolean("bookable_online").notNull().default(true),
+    active: boolean("active").notNull().default(true),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("services_business_idx").on(t.businessId),
+    check("services_duration_positive", sql`${t.durationMinutes} > 0`),
+    check(
+      "services_class_capacity",
+      sql`${t.kind} <> 'class' OR (${t.defaultCapacity} IS NOT NULL AND ${t.defaultCapacity} > 0)`,
+    ),
+  ],
+);
+
+/** Which resource can do which service (Sana does haircuts but not facials). */
+export const resourceServices = pgTable(
+  "resource_services",
+  {
+    businessId: businessId(),
+    resourceId: uuid("resource_id")
+      .notNull()
+      .references(() => resources.id, { onDelete: "cascade" }),
+    serviceId: uuid("service_id")
+      .notNull()
+      .references(() => services.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.resourceId, t.serviceId] })],
+);
+
+// ---------------------------------------------------------------------------
+// working_hours: weekly schedule per resource, in LOCAL wall-clock time
+// e.g. Dr. Khan, Monday (1), 600 -> 840  means Mon 10:00–14:00 PKT.
+// Several rows on one day = split shift (e.g. a lunch break).
+// ---------------------------------------------------------------------------
+export const workingHours = pgTable(
+  "working_hours",
+  {
+    id: id(),
+    businessId: businessId(),
+    resourceId: uuid("resource_id")
+      .notNull()
+      .references(() => resources.id, { onDelete: "cascade" }),
+    weekday: smallint("weekday").notNull(), // 0 = Sunday ... 6 = Saturday
+    startMinute: smallint("start_minute").notNull(), // minutes after local midnight
+    endMinute: smallint("end_minute").notNull(),
+  },
+  (t) => [
+    index("working_hours_resource_idx").on(t.resourceId, t.weekday),
+    check("working_hours_weekday", sql`${t.weekday} BETWEEN 0 AND 6`),
+    check(
+      "working_hours_range",
+      sql`${t.startMinute} >= 0 AND ${t.endMinute} <= 1440 AND ${t.startMinute} < ${t.endMinute}`,
+    ),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// time_off: one-off blocks (leave, Eid holiday). resource_id NULL = whole business closed.
+// ---------------------------------------------------------------------------
+export const timeOff = pgTable(
+  "time_off",
+  {
+    id: id(),
+    businessId: businessId(),
+    resourceId: uuid("resource_id").references(() => resources.id, { onDelete: "cascade" }),
+    startsAt: ts("starts_at").notNull(),
+    endsAt: ts("ends_at").notNull(),
+    reason: text("reason"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("time_off_business_idx").on(t.businessId, t.startsAt),
+    check("time_off_range", sql`${t.startsAt} < ${t.endsAt}`),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// class_sessions: one occurrence of a group class, e.g. "Yoga, Mon 7:00, 20 spots"
+// ---------------------------------------------------------------------------
+export const classSessions = pgTable(
+  "class_sessions",
+  {
+    id: id(),
+    businessId: businessId(),
+    serviceId: uuid("service_id")
+      .notNull()
+      .references(() => services.id, { onDelete: "cascade" }),
+    /** The trainer running the class. Their time is blocked for 1-on-1 bookings. */
+    resourceId: uuid("resource_id")
+      .notNull()
+      .references(() => resources.id, { onDelete: "cascade" }),
+    startsAt: ts("starts_at").notNull(),
+    endsAt: ts("ends_at").notNull(),
+    capacity: integer("capacity").notNull(),
+    cancelled: boolean("cancelled").notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("class_sessions_business_idx").on(t.businessId, t.startsAt),
+    check("class_sessions_range", sql`${t.startsAt} < ${t.endsAt}`),
+    check("class_sessions_capacity", sql`${t.capacity} > 0`),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// customers: identified by phone number (no account needed)
+// ---------------------------------------------------------------------------
+export const customers = pgTable(
+  "customers",
+  {
+    id: id(),
+    businessId: businessId(),
+    name: text("name").notNull(),
+    /** Always "+923XXXXXXXXX" (see src/lib/phone.ts). NULL once data is deleted. */
+    phone: text("phone"),
+    /** Set when the customer says STOP. We never message them again. */
+    optedOutAt: ts("opted_out_at"),
+    /** Set when the owner deletes this customer's data. Name/phone are wiped,
+     *  but the anonymous booking rows stay so the reports remain correct. */
+    deletedAt: ts("deleted_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // One customer per phone number per business.
+    uniqueIndex("customers_business_phone_uq")
+      .on(t.businessId, t.phone)
+      .where(sql`${t.phone} IS NOT NULL`),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// bookings: one customer visit. A salon visit with 2 services is ONE booking
+// with 2 booking_items. The customer's history = all their bookings.
+// ---------------------------------------------------------------------------
+export const bookings = pgTable(
+  "bookings",
+  {
+    id: id(),
+    businessId: businessId(),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customers.id, { onDelete: "cascade" }),
+    status: bookingStatus("status").notNull().default("booked"),
+    source: bookingSource("source").notNull(),
+    /** Start of the first item / end of the last item (copied here for fast lists). */
+    startsAt: ts("starts_at").notNull(),
+    endsAt: ts("ends_at").notNull(),
+    /** Set when working hours / time off changed after booking, e.g.
+     *  "Dr. Khan is now on leave at this time". Staff see a warning. */
+    needsAttention: text("needs_attention"),
+    /** If this booking took a slot that someone else had cancelled, which
+     *  booking was that? Powers the "slots recovered" report. */
+    recoveredFromBookingId: uuid("recovered_from_booking_id"),
+    confirmedAt: ts("confirmed_at"),
+    cancelledAt: ts("cancelled_at"),
+    cancelledBy: text("cancelled_by"), // "customer" | "staff"
+    createdAt: createdAt(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("bookings_business_start_idx").on(t.businessId, t.startsAt),
+    index("bookings_customer_idx").on(t.customerId),
+    check("bookings_range", sql`${t.startsAt} < ${t.endsAt}`),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// booking_items: the actual blocks of time inside a booking.
+// - Appointment item: resource + start/end. `blocks_time` is true while the
+//   booking is active; a database rule (see 0001_constraints.sql) makes it
+//   IMPOSSIBLE for two blocking items of the same resource to overlap.
+//   That rule is our protection against double booking.
+// - Class item: points to a class_session; does NOT block (many people share it).
+// ---------------------------------------------------------------------------
+export const bookingItems = pgTable(
+  "booking_items",
+  {
+    id: id(),
+    businessId: businessId(),
+    bookingId: uuid("booking_id")
+      .notNull()
+      .references(() => bookings.id, { onDelete: "cascade" }),
+    serviceId: uuid("service_id")
+      .notNull()
+      .references(() => services.id),
+    resourceId: uuid("resource_id")
+      .notNull()
+      .references(() => resources.id),
+    classSessionId: uuid("class_session_id").references(() => classSessions.id, {
+      onDelete: "cascade",
+    }),
+    startsAt: ts("starts_at").notNull(),
+    endsAt: ts("ends_at").notNull(),
+    /** true = this item occupies the resource's time (appointments of active bookings). */
+    blocksTime: boolean("blocks_time").notNull().default(true),
+    /** false once the booking is cancelled (frees a class seat / the time slot). */
+    active: boolean("active").notNull().default(true),
+  },
+  (t) => [
+    index("booking_items_booking_idx").on(t.bookingId),
+    index("booking_items_resource_idx").on(t.resourceId, t.startsAt),
+    index("booking_items_class_idx").on(t.classSessionId),
+    check("booking_items_range", sql`${t.startsAt} < ${t.endsAt}`),
+    // Class items never block time; appointment items may.
+    check(
+      "booking_items_class_no_block",
+      sql`${t.classSessionId} IS NULL OR ${t.blocksTime} = false`,
+    ),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// reminder_rules: "send a reminder X minutes before". Default 1440 (24h) and 120 (2h).
+// ---------------------------------------------------------------------------
+export const reminderRules = pgTable(
+  "reminder_rules",
+  {
+    id: id(),
+    businessId: businessId(),
+    minutesBefore: integer("minutes_before").notNull(),
+    /** Which message_templates.key to use, e.g. "reminder_day_before". */
+    templateKey: text("template_key").notNull(),
+    active: boolean("active").notNull().default(true),
+  },
+  (t) => [
+    uniqueIndex("reminder_rules_business_minutes_uq").on(t.businessId, t.minutesBefore),
+    check("reminder_rules_positive", sql`${t.minutesBefore} > 0`),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// message_templates: editable message text per business (English).
+// Variables: {customer_name} {service} {staff} {date} {time} {business_name} {link}
+// ---------------------------------------------------------------------------
+export const messageTemplates = pgTable(
+  "message_templates",
+  {
+    id: id(),
+    businessId: businessId(),
+    key: text("key").notNull(), // "booking_received", "reminder_day_before", ...
+    body: text("body").notNull(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("message_templates_business_key_uq").on(t.businessId, t.key)],
+);
+
+// ---------------------------------------------------------------------------
+// scheduled_messages: every message we INTEND to send, created when the
+// booking is made. The reminder job picks up due rows.
+//
+// `dedupe_key` + the unique index make duplicates impossible: the same
+// reminder for the same appointment time can only ever exist once, however
+// many times the job runs. Example key: "reminder:<rule id>:2026-11-29T10:30:00.000Z".
+// If a booking is rescheduled, the new time gives a new key (a new reminder).
+// ---------------------------------------------------------------------------
+export const scheduledMessages = pgTable(
+  "scheduled_messages",
+  {
+    id: id(),
+    businessId: businessId(),
+    bookingId: uuid("booking_id")
+      .notNull()
+      .references(() => bookings.id, { onDelete: "cascade" }),
+    kind: messageKind("kind").notNull(),
+    reminderRuleId: uuid("reminder_rule_id").references(() => reminderRules.id, {
+      onDelete: "set null",
+    }),
+    templateKey: text("template_key").notNull(),
+    dedupeKey: text("dedupe_key").notNull(),
+    sendAt: ts("send_at").notNull(),
+    status: scheduledMessageStatus("status").notNull().default("pending"),
+    /** When the job started sending (used to spot crashed sends). */
+    claimedAt: ts("claimed_at"),
+    sentAt: ts("sent_at"),
+    lastError: text("last_error"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("scheduled_messages_dedupe_uq").on(t.bookingId, t.dedupeKey),
+    index("scheduled_messages_due_idx").on(t.status, t.sendAt),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// message_log: every message actually sent (or attempted): who, what, when, status.
+// ---------------------------------------------------------------------------
+export const messageLog = pgTable(
+  "message_log",
+  {
+    id: id(),
+    businessId: businessId(),
+    customerId: uuid("customer_id").references(() => customers.id, { onDelete: "cascade" }),
+    bookingId: uuid("booking_id").references(() => bookings.id, { onDelete: "set null" }),
+    scheduledMessageId: uuid("scheduled_message_id").references(() => scheduledMessages.id, {
+      onDelete: "set null",
+    }),
+    channel: messageChannel("channel").notNull(),
+    toPhone: text("to_phone"),
+    body: text("body"),
+    status: messageLogStatus("status").notNull(),
+    providerMessageId: text("provider_message_id"),
+    error: text("error"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("message_log_business_idx").on(t.businessId, t.createdAt)],
+);
+
+// ---------------------------------------------------------------------------
+// action_tokens: the secret code inside each customer link (/b/<token>).
+// We store only a SHA-256 hash, so even someone who reads the database can't
+// build a working link. One token belongs to ONE booking, and only allows
+// confirm / cancel / reschedule / stop-messages for that booking.
+// ---------------------------------------------------------------------------
+export const actionTokens = pgTable(
+  "action_tokens",
+  {
+    id: id(),
+    businessId: businessId(),
+    bookingId: uuid("booking_id")
+      .notNull()
+      .references(() => bookings.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    expiresAt: ts("expires_at").notNull(),
+    revokedAt: ts("revoked_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("action_tokens_booking_idx").on(t.bookingId)],
+);
+
+// ---------------------------------------------------------------------------
+// rate_limits: counts requests per key per time window, to stop spam bookings.
+// (Not tied to one business: keys look like "book:ip:1.2.3.4".)
+// We use the database because serverless servers don't share memory.
+// ---------------------------------------------------------------------------
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    key: text("key").notNull(),
+    windowStart: ts("window_start").notNull(),
+    count: integer("count").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.key, t.windowStart] })],
+);
