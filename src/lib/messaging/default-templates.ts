@@ -3,17 +3,18 @@
  * later in Settings. Keep them short and polite – they are read on phones.
  *
  * Available variables (filled in automatically):
- *   {customer_name} {service} {staff} {date} {time} {business_name} {link}
+ *   {customer_name} {service} {staff} {date} {time} {business_name} {business_phone} {link}
+ * The wording avoids "today"/"tomorrow" because reminder times can be changed.
  */
 export const DEFAULT_TEMPLATES: Record<string, string> = {
   booking_received:
     "Hi {customer_name}, your booking at {business_name} is set for {date} at {time} " +
     "({service} with {staff}). To confirm, cancel or reschedule, tap: {link}",
   reminder_day_before:
-    "Reminder: Hi {customer_name}, you have {service} at {business_name} tomorrow, " +
-    "{date} at {time}. Please tap to confirm or cancel: {link}",
+    "Reminder: Hi {customer_name}, you have {service} at {business_name} on {date} at {time}. " +
+    "Please tap to confirm or cancel: {link}",
   reminder_soon:
-    "Hi {customer_name}, see you soon! {service} at {business_name} today at {time}. " +
+    "Hi {customer_name}, see you soon! {service} at {business_name}, {date} at {time}. " +
     "Can't make it? Please cancel or reschedule here: {link}",
 };
 

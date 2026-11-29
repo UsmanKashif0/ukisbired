@@ -19,7 +19,7 @@ import { config } from "dotenv";
 config({ path: ".env.local" });
 
 import { randomUUID } from "node:crypto";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { createBusinessWithDefaults } from "@/lib/business/setup";
 import { createDb, type Db } from "@/lib/db/client";
 import {
@@ -28,12 +28,18 @@ import {
   businesses,
   classSessions,
   customers,
+  messageLog,
+  reminderRules,
   resourceServices,
   resources,
+  scheduledMessages,
   services,
   workingHours,
 } from "@/lib/db/schema";
-import { addDays, addMinutes, hhmmToMinute, localToUtc, localToday, weekdayOf } from "@/lib/time";
+import { DEFAULT_TEMPLATES } from "@/lib/messaging/default-templates";
+import { planMessageRows } from "@/lib/messaging/schedule";
+import { renderTemplate } from "@/lib/messaging/templates";
+import { addDays, addMinutes, formatLocalDate, formatLocalTime, hhmmToMinute, localToUtc, localToday, weekdayOf } from "@/lib/time";
 
 const TZ = "Asia/Karachi";
 const PAST_DAYS = 28;
@@ -453,7 +459,63 @@ async function seedBusiness(db: Db, spec: DemoBusinessSpec) {
     await db.insert(bookingItems).values(itemRows.slice(i, i + 500));
   }
 
-  return { business, bookings: bookingRows.length };
+  // --- Messages for upcoming bookings, planned exactly as the real app does ---
+  // (planned as of when each booking was made). Most messages that were due
+  // have been "sent" by staff; a few are still waiting, so the Messages screen
+  // has something to show in a demo.
+  const rules = await db.select().from(reminderRules).where(eq(reminderRules.businessId, businessId));
+  const serviceName = new Map(serviceRows.map((x) => [x.id, x.name]));
+  const resourceName = new Map(resourceRows.map((x) => [x.id, x.name]));
+  const customerById = new Map(customerRows.map((c) => [c.id, c]));
+  const messageRows: (typeof scheduledMessages.$inferInsert)[] = [];
+  const logRows: (typeof messageLog.$inferInsert)[] = [];
+  const appUrl = (process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "");
+
+  for (const b of bookingRows) {
+    const startsAt = b.startsAt as Date;
+    if (startsAt <= now || (b.status !== "booked" && b.status !== "confirmed")) continue;
+    const planned = planMessageRows(
+      { id: b.id!, businessId, customerId: b.customerId, startsAt, source: b.source },
+      rules,
+      b.createdAt as Date,
+    );
+    for (const m of planned) {
+      const due = (m.sendAt as Date) <= now;
+      const sent = due && chance(0.8);
+      const id = randomUUID();
+      // "sent" a few minutes after it was due, but never in the future
+      const sentAt = new Date(Math.min(now.getTime(), addMinutes(m.sendAt as Date, between(1, 20)).getTime()));
+      messageRows.push({ ...m, id, status: sent ? "sent" : "pending", sentAt: sent ? sentAt : null });
+      if (sent) {
+        const items = itemRows.filter((it) => it.bookingId === b.id);
+        const customer = customerById.get(b.customerId)!;
+        logRows.push({
+          businessId,
+          customerId: customer.id,
+          bookingId: b.id,
+          scheduledMessageId: id,
+          channel: "whatsapp_click",
+          toPhone: customer.phone,
+          status: "sent",
+          createdAt: sentAt,
+          body: renderTemplate(DEFAULT_TEMPLATES[m.templateKey], {
+            customer_name: customer.name.split(" ")[0],
+            service: items.map((it) => serviceName.get(it.serviceId)).join(" + "),
+            staff: [...new Set(items.map((it) => resourceName.get(it.resourceId)))].join(" & "),
+            date: formatLocalDate(startsAt, TZ),
+            time: formatLocalTime(startsAt, TZ),
+            business_name: spec.name,
+            business_phone: spec.phone,
+            link: `${appUrl}/b/demo-link`, // demo history only – not a working link
+          }),
+        });
+      }
+    }
+  }
+  for (let i = 0; i < messageRows.length; i += 500) await db.insert(scheduledMessages).values(messageRows.slice(i, i + 500));
+  for (let i = 0; i < logRows.length; i += 500) await db.insert(messageLog).values(logRows.slice(i, i + 500));
+
+  return { business, bookings: bookingRows.length, messages: messageRows.length };
 }
 
 async function main() {
@@ -466,8 +528,8 @@ async function main() {
     await db.delete(businesses).where(inArray(businesses.slug, SPECS.map((s) => s.slug)));
 
     for (const spec of SPECS) {
-      const { business, bookings: count } = await seedBusiness(db, spec);
-      console.log(`✅ ${business.name.padEnd(20)} /book/${business.slug.padEnd(12)} ${count} bookings`);
+      const { business, bookings: count, messages } = await seedBusiness(db, spec);
+      console.log(`✅ ${business.name.padEnd(20)} /book/${business.slug.padEnd(12)} ${count} bookings, ${messages} messages`);
     }
     console.log(`\nLogins: admin@demo-clinic.test, admin@demo-salon.test, admin@demo-gym.test`);
     console.log(`Password: ${process.env.DEMO_PASSWORD ? "(your DEMO_PASSWORD)" : PASSWORD}`);

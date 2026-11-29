@@ -12,6 +12,7 @@
 import { and, asc, count, eq, gte, lt } from "drizzle-orm";
 import type { Db, DbOrTx } from "@/lib/db/client";
 import { bookingItems, bookings, classSessions, resources, services } from "@/lib/db/schema";
+import { scheduleMessagesForBooking } from "@/lib/messaging/schedule";
 import { findOrCreateCustomer, type CustomerInput } from "./customers";
 import { BookingError } from "./errors";
 import { STAFF_PAST_GRACE_MINUTES } from "./rules";
@@ -100,6 +101,7 @@ export async function bookClassSeat(db: Db, input: ClassSeatInput) {
       })
       .returning();
 
+    await scheduleMessagesForBooking(tx, booking, now);
     return { booking, items: [item], customer, seatsLeft: session.capacity - taken - 1 };
   });
 }

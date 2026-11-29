@@ -23,6 +23,8 @@ import {
   pgErrorCode,
 } from "@/lib/db/errors";
 import { bookingItems, bookingStatus, bookings, scheduledMessages } from "@/lib/db/schema";
+import { scheduleMessagesForBooking } from "@/lib/messaging/schedule";
+import { updateTokenExpiry } from "@/lib/security/action-tokens";
 import { startOfLocalDay, toLocalParts, type LocalDate } from "@/lib/time";
 import { computeSlots, planAt, type PlannedItem, type Slot } from "./availability";
 import {
@@ -172,6 +174,8 @@ export async function createBooking(db: Db, input: CreateBookingInput) {
         .values(plan.map((p) => ({ ...p, businessId: business.id, bookingId: booking.id })))
         .returning();
 
+      // Plan the confirmation message and reminders (same transaction).
+      await scheduleMessagesForBooking(tx, { ...booking, customerId: customer.id }, now);
       return { booking, items, customer };
     }),
   );
@@ -344,7 +348,14 @@ export async function rescheduleBooking(db: Db, input: RescheduleInput): Promise
         .returning();
 
       // Reminders for the old time are no longer valid.
-      await skipPendingMessages(tx, booking.id);
+      // If the TIME changed, old reminders are wrong: plan new ones for the new
+      // time, and keep the customer's links working until the new start time.
+      // (If only the services/staff changed, the existing reminders stay.)
+      if (updated.startsAt.getTime() !== booking.startsAt.getTime()) {
+        await skipPendingMessages(tx, booking.id);
+        await scheduleMessagesForBooking(tx, updated, now);
+        await updateTokenExpiry(tx, booking.id, updated.startsAt);
+      }
       return { booking: updated, items };
     }),
   );

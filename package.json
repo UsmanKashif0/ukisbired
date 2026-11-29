@@ -12,7 +12,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
     "typecheck": "next typegen && tsc --noEmit",
-    "seed:demo": "tsx scripts/seed-demo.ts"
+    "seed:demo": "tsx scripts/seed-demo.ts",
+    "reminders:run": "tsx scripts/run-reminders.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",

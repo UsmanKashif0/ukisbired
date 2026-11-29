@@ -108,6 +108,57 @@ Today screen shows a banner linking to the **Needs attention** list.
 - **Cancelling a class** cancels its members' bookings (so they get no reminders) and lists them under
   Needs attention. Tap **"✓ Customer told"** once you've told each one.
 
+## Messages & reminders
+
+**What gets sent.** Every booking gets a **confirmation message** straight away (walk-ins don't),
+plus **reminders 24 hours and 2 hours before**. You can change the reminder times under
+Settings › Messages. Each message includes the customer's personal one-tap link to confirm, cancel
+or reschedule.
+
+- A reminder that would already be too late when the booking is made is simply not planned: a
+  booking made 1 hour ahead gets no 24-hour reminder.
+- Moving a booking replaces its reminders with ones for the new time. Cancelling stops them.
+
+**Two ways to send** (Settings › Messages):
+
+| Mode | How it works | Cost |
+|---|---|---|
+| **Click-to-send** (default) | Due messages appear on the **Messages** screen, with a green banner on Today. Tap **Send on WhatsApp** and WhatsApp opens with the text ready; it's marked as sent. **Skip** if it isn't needed. | Free |
+| **Automatic** | The reminder job sends messages through a provider set by `MESSAGE_PROVIDER`. Only the `console` test provider exists so far; real WhatsApp/SMS providers come in Milestone 9. Anything that fails shows on the Messages screen to send by hand. | Provider charges |
+
+- **Editing messages:** each message type can be edited, with a live preview. The `{customer_name}`,
+  `{service}`, `{staff}`, `{date}`, `{time}`, `{business_name}`, `{business_phone}` and `{link}`
+  placeholders are filled in automatically. `{link}` must stay in every message.
+- **STOP / opt-outs:** in click-to-send mode, replies go to the receptionist's WhatsApp. If a customer
+  writes STOP, open their profile and tap **Stop messages**. All their unsent messages are cancelled,
+  and nothing more is planned for them.
+- **Message log:** every message (who, what, when, how, sent or failed) is in the log. See "Recently
+  sent" on the Messages screen, and each customer's profile.
+
+### How the reminder job works
+
+The job (`src/lib/messaging/job.ts`) runs every few minutes when a scheduler calls
+`/api/cron/reminders` with the header `Authorization: Bearer <CRON_SECRET>`. You can also run it
+yourself with `npm run reminders:run`. Each run:
+
+1. **Crash recovery.** A message stuck in "sending" for over 10 minutes means the server died
+   mid-send. It becomes **"needs check"** and appears on the Messages screen. It is **never resent
+   automatically**: a missed message is better than a double one.
+2. **Tidy up.** Messages for appointments that have already started are marked as too late.
+3. **Claim.** For "Automatic" businesses, due messages are switched from `pending` to `sending` in one
+   database statement (`FOR UPDATE SKIP LOCKED`). Two runs at the same moment can never claim the same
+   message.
+4. **Send and record.** Each message goes to the provider, then it's marked `sent` or `failed` and
+   logged.
+
+**No duplicates, ever.** Each planned message has a unique key (booking, rule and appointment time),
+so the same reminder can't be planned twice. Claiming means it can't be sent twice. The tests prove
+this, including three job runs at the same moment and a crash mid-send.
+
+**Setting up the scheduler:** this is covered in the deployment guide (Milestone 10). In short, use
+Vercel Cron (Pro plan) or a free pinging service like cron-job.org, every 5 minutes. The endpoint is
+safe to call as often as you like.
+
 ## How booking works (the booking engine)
 
 All booking logic lives in [`src/lib/booking/`](src/lib/booking/index.ts):

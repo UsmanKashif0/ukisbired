@@ -7,6 +7,9 @@ import { requireAdmin } from "@/lib/auth/current";
 import { getDb } from "@/lib/db/client";
 import { getCustomerProfile } from "@/lib/dashboard/queries";
 import { dateAndTime, phoneDisplay } from "@/lib/format";
+import { desc, eq } from "drizzle-orm";
+import { messageLog } from "@/lib/db/schema";
+import { OptOutButton } from "./opt-out-button";
 import { RenameForm } from "./rename-form";
 
 export default async function CustomerPage({ params }: PageProps<"/dashboard/customers/[id]">) {
@@ -17,6 +20,12 @@ export default async function CustomerPage({ params }: PageProps<"/dashboard/cus
   if (!profile) notFound();
   const { customer, history, stats } = profile;
   const tz = business.timezone;
+  const messages = await getDb()
+    .select()
+    .from(messageLog)
+    .where(eq(messageLog.customerId, customer.id))
+    .orderBy(desc(messageLog.createdAt))
+    .limit(20);
 
   return (
     <>
@@ -48,6 +57,7 @@ export default async function CustomerPage({ params }: PageProps<"/dashboard/cus
             ))}
           </dl>
           {customer.phone && <RenameForm customerId={customer.id} name={customer.name} />}
+          {customer.phone && <OptOutButton customerId={customer.id} optedOut={customer.optedOutAt !== null} />}
         </Card>
 
         <section>
@@ -67,6 +77,24 @@ export default async function CustomerPage({ params }: PageProps<"/dashboard/cus
                     </div>
                     <StatusBadge status={b.status} />
                   </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section>
+          <h2 className="mb-2 text-sm font-semibold tracking-wide text-slate-500 uppercase">Messages sent</h2>
+          {messages.length === 0 ? (
+            <p className="text-sm text-slate-500">No messages sent yet.</p>
+          ) : (
+            <ul className="divide-y divide-slate-100 rounded-xl bg-white text-sm ring-1 ring-slate-200">
+              {messages.map((m) => (
+                <li key={m.id} className="px-4 py-2">
+                  <div className={`text-xs ${m.status === "failed" ? "text-red-700" : "text-slate-500"}`}>
+                    {dateAndTime(m.createdAt, tz)} · {m.status === "failed" ? `Failed: ${m.error ?? ""}` : "Sent"}
+                  </div>
+                  {m.body && <p className="text-slate-700">{m.body}</p>}
                 </li>
               ))}
             </ul>
