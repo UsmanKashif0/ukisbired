@@ -6,16 +6,22 @@ import { env } from "@/lib/env";
 import { requireAdmin } from "@/lib/auth/current";
 import { getDb } from "@/lib/db/client";
 import { getCatalog } from "@/lib/dashboard/queries";
+import { listPlans } from "@/lib/members/memberships";
 import { listUpcomingTimeOff } from "@/lib/settings/time-off";
 
 export default async function SettingsPage() {
   const { business } = await requireAdmin();
   const db = getDb();
-  const [catalog, offs] = await Promise.all([getCatalog(db, business.id), listUpcomingTimeOff(db, business.id)]);
+  const [catalog, offs, plans] = await Promise.all([
+    getCatalog(db, business.id),
+    listUpcomingTimeOff(db, business.id),
+    listPlans(db, business.id, { activeOnly: true }),
+  ]);
   const hasClasses = true; // gyms always have a class timetable
 
   const items = [
     { href: "/dashboard/settings/business", title: "Business details", text: "Name, phone, address and online booking rules" },
+    { href: "/dashboard/settings/plans", title: "Membership plans", text: plans.length ? plans.map((p) => p.name).join(", ") : "No plans yet" },
     { href: "/dashboard/settings/staff", title: "Staff & working hours", text: `${catalog.resources.length} active staff` },
     { href: "/dashboard/settings/services", title: "Services", text: `${catalog.services.length} active services` },
     {

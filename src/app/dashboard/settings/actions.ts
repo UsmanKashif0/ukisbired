@@ -12,6 +12,7 @@ import { getDb } from "@/lib/db/client";
 import { bookings } from "@/lib/db/schema";
 import { updateBusinessSettings } from "@/lib/settings/business";
 import { cancelClassSession, createClassSessions, updateClassCapacity } from "@/lib/settings/class-timetable";
+import { createPlan, updatePlan } from "@/lib/members/memberships";
 import { createService, updateService } from "@/lib/settings/services";
 import { createResource, setResourceServices, setWorkingHours, updateResource } from "@/lib/settings/staff";
 import { addTimeOff, deleteTimeOff } from "@/lib/settings/time-off";
@@ -196,6 +197,31 @@ export async function dismissAttentionAction(bookingId: string) {
           isNotNull(bookings.needsAttention),
         ),
       );
+    refresh();
+    return null;
+  });
+}
+
+// --- Membership plans ------------------------------------------------------
+
+const planSchema = z.object({
+  name: z.string(),
+  durationMonths: z.coerce.number(),
+  pricePkr: z.coerce.number(),
+  active: z.boolean().optional(),
+});
+
+export async function createPlanAction(input: { name: string; durationMonths: number; pricePkr: number }) {
+  return runAction(async ({ business }) => {
+    const row = await createPlan(getDb(), business.id, planSchema.parse(input));
+    refresh();
+    return { id: row.id };
+  });
+}
+
+export async function updatePlanAction(id: string, input: { name: string; durationMonths: number; pricePkr: number; active: boolean }) {
+  return runAction(async ({ business }) => {
+    await updatePlan(getDb(), business.id, uuid.parse(id), planSchema.parse(input));
     refresh();
     return null;
   });

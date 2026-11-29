@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   addDays,
+  addMonths,
+  daysBetween,
   formatLocalDate,
   formatLocalTime,
   hhmmToMinute,
@@ -65,6 +67,19 @@ describe("calendar helpers", () => {
     expect(() => hhmmToMinute("25:00")).toThrow();
   });
   it("rejects malformed dates", () => expect(() => addDays("29-11-2026", 1)).toThrow());
+  it("adds months, keeping the day where possible and clamping short months", () => {
+    expect(addMonths("2026-11-29", 1)).toBe("2026-12-29");
+    expect(addMonths("2026-12-15", 1)).toBe("2027-01-15");
+    expect(addMonths("2026-01-31", 1)).toBe("2026-02-28");
+    expect(addMonths("2028-01-31", 1)).toBe("2028-02-29"); // leap year
+    expect(addMonths("2026-11-29", 12)).toBe("2027-11-29");
+    expect(addMonths("2026-03-31", -1)).toBe("2026-02-28");
+  });
+  it("counts days between dates", () => {
+    expect(daysBetween("2026-11-29", "2026-12-02")).toBe(3);
+    expect(daysBetween("2026-12-02", "2026-11-29")).toBe(-3);
+    expect(daysBetween("2026-12-31", "2027-01-01")).toBe(1);
+  });
 });
 
 describe("display formatting", () => {

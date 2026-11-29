@@ -111,6 +111,26 @@ export function addDays(date: LocalDate, days: number): LocalDate {
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
+/**
+ * "2026-01-31" + 1 month -> "2026-02-28". If the target month is shorter, the
+ * day is clamped to its last day (no spilling into the next month).
+ */
+export function addMonths(date: LocalDate, months: number): LocalDate {
+  assertLocalDate(date);
+  const [y, m, d] = date.split("-").map(Number);
+  const target = new Date(Date.UTC(y, m - 1 + months, 1));
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(d, lastDay));
+  return target.toISOString().slice(0, 10);
+}
+
+/** Whole days from `from` to `to` (both "YYYY-MM-DD"); negative if `to` is earlier. */
+export function daysBetween(from: LocalDate, to: LocalDate): number {
+  assertLocalDate(from);
+  assertLocalDate(to);
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}
+
 /** Day of week of a local date: 0 = Sunday ... 6 = Saturday. */
 export function weekdayOf(date: LocalDate): number {
   assertLocalDate(date);

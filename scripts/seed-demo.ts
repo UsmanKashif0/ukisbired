@@ -5,10 +5,10 @@
  * 5 weeks of bookings (4 weeks in the past, 1 week ahead), so you can show
  * the dashboard and reports to prospective clients.
  *
-  *   Demo Iron Fitness    /book/demo-gym      login: admin@demo-gym.test
- *   Password for all three: DEMO_PASSWORD from .env.local, or "demo12345".
+ *   Demo Iron Fitness    /book/demo-gym      login: admin@demo-gym.test
+ *   Password: DEMO_PASSWORD from .env.local, or "demo12345".
  *
- * Safe to re-run: it deletes ONLY these three demo businesses and rebuilds
+ * Safe to re-run: it deletes ONLY the demo gym (and the old demo clinic/salon) and rebuilds
  * them. Real businesses are never touched.
  *
  * All phone numbers are fake (0300-00xxxxx style). Don't send messages to them.

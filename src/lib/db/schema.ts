@@ -18,6 +18,7 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  date,
   check,
   index,
   integer,
@@ -514,4 +515,68 @@ export const rateLimits = pgTable(
     count: integer("count").notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.key, t.windowStart] })],
+);
+
+// ===========================================================================
+// GYM MEMBERSHIPS
+// ===========================================================================
+
+/**
+ * membership_plans: what the gym sells, e.g. "Monthly – Rs 5,000" (1 month)
+ * or "Yearly – Rs 50,000" (12 months). Deactivated, never deleted.
+ */
+export const membershipPlans = pgTable(
+  "membership_plans",
+  {
+    id: id(),
+    businessId: businessId(),
+    name: text("name").notNull(),
+    durationMonths: integer("duration_months").notNull(),
+    pricePkr: integer("price_pkr").notNull(),
+    active: boolean("active").notNull().default(true),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("membership_plans_business_idx").on(t.businessId),
+    check("membership_plans_duration", sql`${t.durationMonths} BETWEEN 1 AND 24`),
+    check("membership_plans_price", sql`${t.pricePkr} >= 0`),
+  ],
+);
+
+export const membershipStatus = pgEnum("membership_status", ["active", "cancelled"]);
+
+/**
+ * memberships: one paid-for period for one member, e.g. 1 Dec – 31 Dec.
+ * Dates are LOCAL calendar dates (Pakistan), inclusive: the member may come
+ * in on every day from starts_on to ends_on.
+ * "Expired" isn't stored – it simply means ends_on is before today, so it can
+ * never be out of date. Renewing adds a new row that starts the day after.
+ * The price is copied from the plan, so changing a plan later doesn't change
+ * what existing members owe.
+ */
+export const memberships = pgTable(
+  "memberships",
+  {
+    id: id(),
+    businessId: businessId(),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customers.id, { onDelete: "cascade" }),
+    planId: uuid("plan_id")
+      .notNull()
+      .references(() => membershipPlans.id),
+    planName: text("plan_name").notNull(),
+    startsOn: date("starts_on", { mode: "string" }).notNull(),
+    endsOn: date("ends_on", { mode: "string" }).notNull(),
+    pricePkr: integer("price_pkr").notNull(),
+    status: membershipStatus("status").notNull().default("active"),
+    cancelledAt: ts("cancelled_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("memberships_customer_idx").on(t.customerId, t.endsOn),
+    index("memberships_business_ends_idx").on(t.businessId, t.endsOn),
+    check("memberships_dates", sql`${t.startsOn} <= ${t.endsOn}`),
+  ],
 );

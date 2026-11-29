@@ -1,13 +1,14 @@
 /**
  * Creating a new business (a new client) with sensible defaults:
- * the business row, its ONE admin login, default reminder rules and
- * default message templates. Used by the demo seed and, later, by the
+ * the business row, its ONE admin login, default reminder rules, default
+ * message templates and two starter membership plans (Monthly and Yearly –
+ * the owner edits the prices in Settings → Membership plans). Used by the demo seed and, later, by the
  * "add a new business" script.
  */
 import { eq } from "drizzle-orm";
 import { hashPassword } from "@/lib/auth/password";
 import type { Db } from "@/lib/db/client";
-import { adminUsers, businesses, messageTemplates, reminderRules } from "@/lib/db/schema";
+import { adminUsers, businesses, membershipPlans, messageTemplates, reminderRules } from "@/lib/db/schema";
 import { DEFAULT_REMINDER_RULES, DEFAULT_TEMPLATES } from "@/lib/messaging/default-templates";
 
 export interface NewBusinessInput {
@@ -22,6 +23,12 @@ export interface NewBusinessInput {
 }
 
 export const BUSINESS_TYPES = ["gym"] as const;
+
+/** Starter plans for a new gym. Prices are placeholders the owner changes. */
+export const DEFAULT_PLANS = [
+  { name: "Monthly", durationMonths: 1, pricePkr: 5000, sortOrder: 0 },
+  { name: "Yearly", durationMonths: 12, pricePkr: 50000, sortOrder: 1 },
+] as const;
 
 /** Checks the details and explains any problem in plain words (throws an Error). */
 export async function validateNewBusiness(db: Db, input: NewBusinessInput) {
@@ -73,6 +80,8 @@ export async function createBusinessWithDefaults(db: Db, input: NewBusinessInput
         body,
       })),
     );
+
+    await tx.insert(membershipPlans).values(DEFAULT_PLANS.map((p) => ({ ...p, businessId: business.id })));
 
     return business;
   });
