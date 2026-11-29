@@ -135,6 +135,27 @@ or reschedule.
 - **Message log:** every message (who, what, when, how, sent or failed) is in the log. See "Recently
   sent" on the Messages screen, and each customer's profile.
 
+### The customer's link (confirm · cancel · reschedule)
+
+Every message contains a personal link like `https://your-app.com/b/<code>`. It opens a simple page,
+with no login, where the customer can:
+
+- **"Yes, I'll be there"**: the booking becomes **Confirmed** on the dashboard.
+- **Change the time**: pick a new free time for the same services, with the same or another staff
+  member. The old slot is freed and the new one taken in a single step. New reminders are planned
+  and the booking counts as confirmed.
+- **Cancel my booking**: the slot becomes free for others straight away, and reminders stop.
+  Staff see "cancelled by customer".
+- **Stop messages from us**: the opt-out, the same as staff tapping "Stop messages".
+
+**Link security:**
+- The code is 32 random bytes, so it can't be guessed. Only a scrambled (hashed) copy is stored.
+- Each link works for **one booking only**: every action starts from the code, never from a booking
+  number sent by the browser.
+- It stops working when the appointment starts.
+- Repeated tries with wrong codes from one internet connection are blocked.
+- The page is hidden from search engines and doesn't pass the link on to other websites.
+
 ### How the reminder job works
 
 The job (`src/lib/messaging/job.ts`) runs every few minutes when a scheduler calls

@@ -29,7 +29,7 @@ export function earliestStart(business: Business, mode: BookingMode, now: Date):
 }
 
 /** The last local date customers may book online. */
-export function lastBookableDate(business: Business, now: Date) {
+export function lastBookableDate(business: Pick<Business, "timezone" | "maxAdvanceDays">, now: Date) {
   return addDays(localToday(business.timezone, now), business.maxAdvanceDays);
 }
 

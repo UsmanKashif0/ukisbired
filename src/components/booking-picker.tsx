@@ -44,6 +44,8 @@ interface Props {
   ignoreBookingId?: string;
   /** Free times for the initial choice, worked out by the server page (editing a booking). */
   initialSlots?: SlotOption[];
+  /** Show the services as fixed text (customer rescheduling: same services, new time). */
+  lockServices?: boolean;
   onChange: (selection: PickerSelection | null) => void;
 }
 
@@ -133,6 +135,15 @@ export function BookingPicker(props: Props) {
   return (
     <div className="space-y-5">
       {/* 1. Services */}
+      {props.lockServices ? (
+        <div>
+          <Label>{serviceIds.length > 1 ? "Services" : "Service"}</Label>
+          <p className="text-slate-800">
+            {serviceIds.map((id) => services.find((x) => x.id === id)?.name).join(" + ")}{" "}
+            <span className="text-slate-400">· {totalMinutes} min</span>
+          </p>
+        </div>
+      ) : (
       <div>
         <Label>{allowMultipleServices ? "Services (tap one or more)" : "Service"}</Label>
         <div className="flex flex-wrap gap-2">
@@ -159,6 +170,7 @@ export function BookingPicker(props: Props) {
           <p className="mt-2 text-xs text-slate-500">Done back-to-back in this order · {totalMinutes} min in total</p>
         )}
       </div>
+      )}
 
       {/* 2. Staff */}
       {serviceIds.length > 0 && (
