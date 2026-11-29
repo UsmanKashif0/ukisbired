@@ -12,7 +12,10 @@ import { runMigrations } from "@/lib/db/migrate";
 const url = process.env.TEST_DATABASE_URL;
 if (!url) throw new Error("TEST_DATABASE_URL is not set – see .env.example");
 if (process.env.DATABASE_URL === url && !process.env.CI) {
-  throw new Error("TEST_DATABASE_URL must be a different database from DATABASE_URL");
+  throw new Error(
+    "TEST_DATABASE_URL is the same as DATABASE_URL. Tests EMPTY the test database, so it must be a " +
+      "separate one (e.g. a second free Supabase project). Change TEST_DATABASE_URL in .env.local.",
+  );
 }
 
 export const testUrl: string = url;

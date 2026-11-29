@@ -6,14 +6,15 @@ Appointment booking and no-show reminder system for clinics, salons and gyms in 
 
 ## Run it locally (Windows, no Docker)
 
-1. Install **Node.js 22 LTS** from <https://nodejs.org>.
-2. Create two free projects at <https://supabase.com>: one for development (`booking-dev`)
-   and one for tests (`booking-test`). Tests **wipe** their database, so never point
-   them at real data.
-3. In each project: **Project Settings → Database → Connection string → Transaction pooler**,
-   copy the URL and put in your password.
-4. In this folder, copy `.env.example` to `.env.local` and paste the two URLs.
-5. Install, create the tables, and load the demo data:
+1. Install **Node.js 22 LTS** from <https://nodejs.org> and **Git** from <https://git-scm.com>.
+2. Create a free project at <https://supabase.com>. Choose a database password made of letters and
+   numbers only.
+3. Click **Connect** at the top of the project and copy the **Transaction pooler** connection string
+   (port 6543). Put your password where it says `[YOUR-PASSWORD]`. Don't use "Direct connection":
+   it often doesn't work on home internet in Pakistan.
+4. In this folder, copy `.env.example` to `.env.local` (`copy .env.example .env.local` in Command
+   Prompt), then paste the connection string as `DATABASE_URL`.
+5. Install, create the tables, load the demo data and start the app (one command at a time):
 
    ```bash
    npm install
@@ -133,7 +134,20 @@ See [docs/database.md](docs/database.md) for a plain-English tour of every table
 npm test
 ```
 
-Tests also run automatically on GitHub after every push (see `.github/workflows/test.yml`).
+There are two kinds of tests:
+
+| Files | What they test | Needs a database? |
+|---|---|---|
+| `tests/*.test.ts` | Phone numbers, time zones, slot maths | No |
+| `tests/*.db.test.ts` | Bookings, double-booking races, login, settings, spam protection | Yes |
+
+- **Without `TEST_DATABASE_URL`:** only the first group runs, and you'll see a note saying the
+  database tests were skipped. That's fine for everyday use.
+- **To run everything:** create a **second** free Supabase project and put its connection string in
+  `TEST_DATABASE_URL`. Tests **empty** this database, so never use your real one; the tests refuse
+  to run if both settings point at the same database.
+- **GitHub always runs every test** after every push (see `.github/workflows/test.yml`), and fails
+  if the database tests can't run.
 
 ## Privacy
 
