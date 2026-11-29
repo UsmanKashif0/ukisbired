@@ -10,7 +10,6 @@ import type { LocalDate } from "@/lib/time";
 export function ChangeBookingForm(props: {
   bookingId: string;
   catalog: Catalog;
-  allowMultipleServices: boolean;
   today: LocalDate;
   currentDate: LocalDate;
   serviceIds: string[];
@@ -61,7 +60,6 @@ export function ChangeBookingForm(props: {
       <BookingPicker
         fetchSlots={getSlotsAction}
         catalog={props.catalog}
-        allowMultipleServices={props.allowMultipleServices}
         today={props.today}
         initialDate={props.currentDate}
         initialServiceIds={props.serviceIds}

@@ -80,7 +80,7 @@ async function withConflictRetry<T>(fn: (attempt: number) => Promise<T>): Promis
 
 export interface SlotQuery {
   businessId: string;
-  /** Services in order (salon: [Haircut, Facial]). resourceId = chosen staff, or empty for "any". */
+  /** Services in order (usually one). resourceId = chosen trainer, or empty for "any". */
   items: ItemRequest[];
   date: LocalDate;
   mode: BookingMode;

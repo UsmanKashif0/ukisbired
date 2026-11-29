@@ -1,6 +1,9 @@
 # Bookings & Reminders
 
-**Appointment booking and no-show reminders for clinics, salons and gyms in Pakistan.**
+**Membership, class and reminder system for gyms in Pakistan.**
+
+> 🏋️ Gym-only version in progress: memberships, payments and check-ins are being added. The
+> earlier clinic/salon/gym version is kept on the `v1-multi-business` branch.
 
 Small businesses take bookings by phone, WhatsApp and Instagram, write them in a notebook, and
 lose money when customers forget to turn up. This app:
@@ -15,10 +18,8 @@ lose money when customers forget to turn up. This app:
 4. **Frees cancelled slots for rebooking.** The **Reports** page shows how many cancelled slots were
    rebooked, and what they were worth in rupees.
 
-One system works for **clinics** (doctors, fixed slots), **salons** (several services per visit,
-chosen stylists) and **gyms** (group classes with a capacity, plus 1-on-1 sessions). It's
-configured per business; there are no separate versions. It's built for a receptionist on a
-phone.
+It's built for **gyms**: group classes with a capacity, plus 1-on-1 personal training sessions,
+and it's designed for a receptionist on a phone.
 
 **Docs:** [Deploying](docs/deploy.md) · [WhatsApp/SMS providers](docs/messaging-providers.md) ·
 [Database tables explained](docs/database.md)
@@ -31,9 +32,10 @@ Times are stored in UTC and shown in Pakistan time (Asia/Karachi).
 1. Install **Node.js 22 LTS** from <https://nodejs.org> and **Git** from <https://git-scm.com>.
 2. Create a free project at <https://supabase.com>. Choose a database password made of letters and
    numbers only.
-3. Click **Connect** at the top of the project and copy the **Transaction pooler** connection string
-   (port 6543). Put your password where it says `[YOUR-PASSWORD]`. Don't use "Direct connection":
-   it often doesn't work on home internet in Pakistan.
+3. Click **Connect** at the top of the project and copy the **Session pooler** connection string
+   (host `…pooler.supabase.com`, port **5432**). Copy it exactly; don't type it. Put your password
+   where it says `[YOUR-PASSWORD]`. Don't use "Direct connection" (it often doesn't work on home
+   internet in Pakistan) or "Transaction pooler" (it can make pages hang with this app).
 4. In this folder, copy `.env.example` to `.env.local` (`copy .env.example .env.local` in Command
    Prompt), then paste the connection string as `DATABASE_URL`.
 5. Install, create the tables, load the demo data and start the app (one command at a time):
@@ -50,26 +52,23 @@ Times are stored in UTC and shown in Pakistan time (Asia/Karachi).
 
 ## Demo mode
 
-`npm run seed:demo` creates three demo businesses with fake customers and about 5 weeks
-of bookings (4 weeks back, 1 week ahead). It's safe to re-run: it rebuilds only these three
-demo businesses and never touches real ones.
+`npm run seed:demo` creates a demo gym, **Demo Iron Fitness**, with fake members, classes,
+personal training and about 5 weeks of history (4 weeks back, 1 week ahead). It's safe to re-run:
+it rebuilds only the demo gym and never touches real ones.
 
-| Business | Booking link | Login |
+| Booking link | Login | Password |
 |---|---|---|
-| Demo Family Clinic | `/book/demo-clinic` | `admin@demo-clinic.test` |
-| Demo Glow Salon | `/book/demo-salon` | `admin@demo-salon.test` |
-| Demo Iron Fitness | `/book/demo-gym` | `admin@demo-gym.test` |
+| `/book/demo-gym` | `admin@demo-gym.test` | `DEMO_PASSWORD` from `.env.local`, or `demo12345` |
 
-The password is `DEMO_PASSWORD` from `.env.local`, or `demo12345` if that is empty.
-All demo phone numbers are fake (`0300-0001xxx` style), so don't send messages to them.
+All demo phone numbers are fake (`0300-0003xxx` style), so don't send messages to them.
 
 ## Public booking page (for customers)
 
-Every business gets a link like **`https://your-app.com/book/demo-salon`**. You'll find it, with
+Every business gets a link like **`https://your-app.com/book/demo-gym`**. You'll find it, with
 Copy and WhatsApp buttons, at the top of **Settings**. Put it in the Instagram bio, WhatsApp status
 and Google profile.
 
-Customers pick a service (salons can pick several), a staff member or "any available", a day and a
+Customers pick a service, a trainer or "any available", a day and a
 free time, then enter their name and mobile number. They don't need an account.
 
 - **Only genuinely free times are shown.** The page follows the online rules from Settings: minimum
@@ -89,7 +88,7 @@ free time, then enter their name and mobile number. They don't need an account.
 
 ## Staff dashboard
 
-Open <http://localhost:3000> and sign in (demo: `admin@demo-clinic.test` / `demo12345`).
+Open <http://localhost:3000> and sign in (demo: `admin@demo-gym.test` / `demo12345`).
 It's designed for phones:
 
 | Tab | What it does |
@@ -253,7 +252,7 @@ purpose.
 
 | Variable | Needed | What it's for |
 |---|---|---|
-| `DATABASE_URL` | Always | Postgres connection string (Supabase "Transaction pooler") |
+| `DATABASE_URL` | Always | Postgres connection string (Supabase "Session pooler", port 5432) |
 | `APP_URL` | Always | The site's public address, used in booking links and message links |
 | `APP_SECRET` | Live site | Signs the booking form's anti-bot ticket. Long and random. |
 | `CRON_SECRET` | Live site | Password for `/api/cron/reminders`. Long and random. |
@@ -275,19 +274,19 @@ testing.
 npm run business:create
 ```
 
-It asks for the business name, type (clinic/salon/gym), booking link name, the owner's login email,
+It asks for the gym name, booking link name, the owner's login email,
 and optionally phone and address. It creates the business with its single login, default reminders
 (24 h + 2 h) and default messages, then prints the **booking link**, **login** and a generated
 **password**. You can also pass everything in one line:
 
 ```bash
-npm run business:create -- --name "Glow Salon" --type salon --email owner@glowsalon.pk --phone "0300-1234567"
+npm run business:create -- --name "Iron Fitness" --email owner@ironfitness.pk --phone "0300-1234567"
 ```
 
 The owner then logs in and sets things up under **⚙ Settings**: staff and working hours, then
 services, then message wording. Settings also shows the booking link to share.
 
-Forgot password? `npm run business:set-password -- owner@glowsalon.pk` sets a new one, shows it
+Forgot password? `npm run business:set-password -- owner@ironfitness.pk` sets a new one, shows it
 once, and logs them out everywhere.
 
 ## Switching messaging modes
@@ -388,7 +387,7 @@ It's built so these can be added without rewriting what's there:
 - **Only the minimum is stored:** a customer's **name**, **mobile number** and **appointment
   details** (date, service, staff, status), plus a log of the reminder messages sent to them.
 - **No medical information.** There are no fields for medical details, diagnoses, symptoms or
-  notes, and clinics must not put such information in names or anywhere else. This is a booking
+  notes. Gyms must not put health information in names or anywhere else. This is a booking
   tool, not a patient record.
 - **Deleting data:** owners can erase a customer's personal data at any time (see "Privacy:
   deleting a customer's data" above).

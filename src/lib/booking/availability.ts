@@ -10,7 +10,7 @@
  *      (other bookings, group classes they teach, time off),
  *   3. respects the business's rules (minimum notice, how far ahead).
  *
- * Multi-service bookings (salon: Haircut then Facial) run back-to-back:
+ * Multi-service bookings (the engine supports them; the screens use one) run back-to-back:
  * the second service starts when the first ends. Each service can be done by
  * a different person; we prefer the same person if they're free and able.
  *

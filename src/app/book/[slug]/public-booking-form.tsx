@@ -21,7 +21,6 @@ interface Props {
   businessName: string;
   businessPhone: string | null;
   catalog: PublicCatalog;
-  allowMultipleServices: boolean;
   today: LocalDate;
   maxDate: LocalDate;
   formToken: string;
@@ -132,7 +131,6 @@ export function PublicBookingForm(props: Props) {
           key={pickerKey}
           fetchSlots={(input) => publicSlotsAction(props.slug, input)}
           catalog={props.catalog}
-          allowMultipleServices={props.allowMultipleServices}
           today={props.today}
           maxDate={props.maxDate}
           initialDate={props.today}

@@ -7,9 +7,9 @@
  *
  * Examples:
  *   npm run business:create
- *   npm run business:create -- --name "Glow Salon" --type salon --email owner@glowsalon.pk
+ *   npm run business:create -- --name "Iron Fitness" --email owner@ironfitness.pk
  *
- * Options: --name --type (clinic|salon|gym) --slug --email --password --phone --address
+ * Options: --name --slug --email --password --phone --address
  * If no --password is given, a strong one is generated and shown once.
  */
 import { config } from "dotenv";
@@ -18,7 +18,7 @@ config({ path: ".env.local", quiet: true });
 import { randomBytes } from "node:crypto";
 import { stdin, stdout } from "node:process";
 import { createInterface } from "node:readline/promises";
-import { BUSINESS_TYPES, createBusinessWithDefaults, validateNewBusiness, type NewBusinessInput } from "@/lib/business/setup";
+import { createBusinessWithDefaults, validateNewBusiness, type NewBusinessInput } from "@/lib/business/setup";
 import { createDb } from "@/lib/db/client";
 
 function parseArgs(argv: string[]) {
@@ -63,22 +63,17 @@ async function main() {
   try {
     // With options: use them (sensible defaults for anything optional). Without: ask.
     const interactive = Object.keys(args).length === 0;
-    let name: string, type: string, slug: string, email: string, phone: string, address: string;
+    let name: string, slug: string, email: string, phone: string, address: string;
     if (interactive) {
       console.log("\nAdd a new business\n------------------");
-      name = await ask("Business name (e.g. Glow Salon)");
-      type = (await ask(`Type (${BUSINESS_TYPES.join(" / ")})`, "salon")).toLowerCase();
-      for (let tries = 0; !(BUSINESS_TYPES as readonly string[]).includes(type) && tries < 3; tries++) {
-        type = (await ask(`Please type one of: ${BUSINESS_TYPES.join(", ")}`)).toLowerCase();
-      }
+      name = await ask("Gym name (e.g. Iron Fitness)");
       slug = await ask("Booking link name", slugify(name));
       email = await ask("Owner's login email");
       phone = await ask("Business phone shown to customers (optional)");
       address = await ask("Address (optional)");
     } else {
-      if (!args.name || !args.email || !args.type) throw new Error("With options, --name, --type and --email are required");
+      if (!args.name || !args.email) throw new Error("With options, --name and --email are required");
       name = args.name;
-      type = args.type.toLowerCase();
       slug = args.slug || slugify(name);
       email = args.email;
       phone = args.phone ?? "";
@@ -88,7 +83,6 @@ async function main() {
 
     const input: NewBusinessInput = {
       name,
-      type: type as NewBusinessInput["type"],
       slug,
       adminEmail: email,
       adminPassword: password,

@@ -5,9 +5,7 @@
  * 5 weeks of bookings (4 weeks in the past, 1 week ahead), so you can show
  * the dashboard and reports to prospective clients.
  *
- *   Demo Family Clinic   /book/demo-clinic   login: admin@demo-clinic.test
- *   Demo Glow Salon      /book/demo-salon    login: admin@demo-salon.test
- *   Demo Iron Fitness    /book/demo-gym      login: admin@demo-gym.test
+  *   Demo Iron Fitness    /book/demo-gym      login: admin@demo-gym.test
  *   Password for all three: DEMO_PASSWORD from .env.local, or "demo12345".
  *
  * Safe to re-run: it deletes ONLY these three demo businesses and rebuilds
@@ -96,7 +94,7 @@ function futureStatus(): Status {
 interface DemoBusinessSpec {
   slug: string;
   name: string;
-  type: "clinic" | "salon" | "gym";
+  type: "gym";
   phone: string;
   address: string;
   phonePrefix: string; // fake numbers: +92300 + prefix + 3 digits
@@ -120,54 +118,6 @@ function days(list: number[], ranges: [string, string][]) {
 }
 
 const SPECS: DemoBusinessSpec[] = [
-  {
-    slug: "demo-clinic",
-    name: "Demo Family Clinic",
-    type: "clinic",
-    phone: "042-00000000",
-    address: "Main Boulevard, Gulberg, Lahore",
-    phonePrefix: "0001",
-    fill: 0.55,
-    resources: [
-      {
-        name: "Dr. Ayesha Khan",
-        title: "General Physician",
-        // Split shift, common in Pakistani clinics: morning + evening
-        hours: days([1, 2, 3, 4, 5, 6], [["10:00", "14:00"], ["17:00", "21:00"]]),
-      },
-      {
-        name: "Dr. Bilal Ahmed",
-        title: "Dentist",
-        hours: days([1, 2, 3, 4, 5], [["16:00", "22:00"]]),
-      },
-    ],
-    services: [
-      { name: "General Consultation", minutes: 15, price: 2000, by: [0] },
-      { name: "Follow-up Visit", minutes: 15, price: 1000, by: [0, 1] },
-      { name: "Dental Check-up", minutes: 30, price: 3000, by: [1] },
-    ],
-  },
-  {
-    slug: "demo-salon",
-    name: "Demo Glow Salon",
-    type: "salon",
-    phone: "0300-0000000",
-    address: "MM Alam Road, Lahore",
-    phonePrefix: "0002",
-    fill: 0.5,
-    resources: [
-      { name: "Sana", title: "Senior Stylist", hours: days([0, 2, 3, 4, 5, 6], [["11:00", "20:00"]]) },
-      { name: "Hira", title: "Beautician", hours: days([0, 2, 3, 4, 5, 6], [["12:00", "21:00"]]) },
-      { name: "Kamran", title: "Stylist", hours: days([2, 3, 4, 5, 6], [["11:00", "19:00"]]) },
-    ],
-    services: [
-      { name: "Haircut", minutes: 30, price: 1500, by: [0, 2] },
-      { name: "Blow-dry", minutes: 30, price: 1200, by: [0, 1, 2] },
-      { name: "Facial", minutes: 60, price: 3500, by: [1] },
-      { name: "Manicure", minutes: 45, price: 2000, by: [1] },
-      { name: "Hair Colour", minutes: 90, price: 6000, by: [0] },
-    ],
-  },
   {
     slug: "demo-gym",
     name: "Demo Iron Fitness",
@@ -337,7 +287,7 @@ async function seedBusiness(db: Db, spec: DemoBusinessSpec) {
   // --- Class sessions (gym only), generated from the weekly timetable ---
   const sessionsByResourceDay = new Map<string, { start: number; end: number }[]>();
   let madeFullClass = false;
-  if (spec.type === "gym") {
+  {
     for (let d = -PAST_DAYS; d <= FUTURE_DAYS; d++) {
       const date = addDays(today, d);
       for (const [si, ri, weekdays, start] of GYM_TIMETABLE) {
@@ -406,10 +356,7 @@ async function seedBusiness(db: Db, spec: DemoBusinessSpec) {
 
         while (cursor < end) {
           const svc = pick(canDo);
-          // Salons: sometimes 2 services in one visit (e.g. Haircut + Blow-dry), back-to-back.
-          const second =
-            spec.type === "salon" && chance(0.25) ? pick(canDo.filter((s) => s !== svc)) : undefined;
-          const total = svc.minutes + (second?.minutes ?? 0);
+          const total = svc.minutes;
           const overlapsClass = busyWithClasses.some((c) => cursor < c.end && cursor + total > c.start);
 
           if (cursor + total > end || overlapsClass || !chance(spec.fill)) {
@@ -419,10 +366,6 @@ async function seedBusiness(db: Db, spec: DemoBusinessSpec) {
 
           const startsAt = localToUtc(date, cursor, TZ);
           const items = [{ serviceId: svc.row.id, resourceId, startsAt, endsAt: addMinutes(startsAt, svc.minutes) }];
-          if (second) {
-            const s2 = items[0].endsAt;
-            items.push({ serviceId: second.row.id, resourceId, startsAt: s2, endsAt: addMinutes(s2, second.minutes) });
-          }
 
           const isPast = startsAt < now;
           const customer = pick(regulars);
@@ -533,13 +476,15 @@ async function main() {
 
   try {
     // Remove old demo data (only the three demo slugs!).
-    await db.delete(businesses).where(inArray(businesses.slug, SPECS.map((s) => s.slug)));
+    // (also removes the old demo clinic and salon from earlier versions)
+    const LEGACY_DEMO_SLUGS = ["demo-clinic", "demo-salon"];
+    await db.delete(businesses).where(inArray(businesses.slug, [...SPECS.map((s) => s.slug), ...LEGACY_DEMO_SLUGS]));
 
     for (const spec of SPECS) {
       const { business, bookings: count, messages } = await seedBusiness(db, spec);
       console.log(`✅ ${business.name.padEnd(20)} /book/${business.slug.padEnd(12)} ${count} bookings, ${messages} messages`);
     }
-    console.log(`\nLogins: admin@demo-clinic.test, admin@demo-salon.test, admin@demo-gym.test`);
+    console.log(`\nLogin: admin@demo-gym.test`);
     console.log(`Password: ${process.env.DEMO_PASSWORD ? "(your DEMO_PASSWORD)" : PASSWORD}`);
   } finally {
     await sql.end();

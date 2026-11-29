@@ -16,10 +16,10 @@ The full definitions are in [`src/lib/db/schema.ts`](../src/lib/db/schema.ts), w
 
 | Table | What it holds |
 |---|---|
-| `businesses` | One row per client. Its booking-link name (`slug`), type (clinic/salon/gym), time zone, minimum booking notice, how far ahead people can book, and messaging mode. |
+| `businesses` | One row per client. Its booking-link name (`slug`), type (always gym), time zone, minimum booking notice, how far ahead people can book, and messaging mode. |
 | `admin_users` | The **one** login for each business. Passwords are stored only as a scrypt hash, never as the password itself. |
 | `admin_sessions` | Who is logged in. Only a hash of each login cookie is stored. |
-| `resources` | Who gets booked: doctors, stylists, trainers. |
+| `resources` | Trainers: who teaches classes and personal training sessions. |
 | `services` | What can be booked, with a duration and price. `kind = class` means a group class with a capacity. `bookable_online = false` hides it from the public page (gym classes are phone-only). |
 | `resource_services` | Which resource does which service. |
 | `working_hours` | Weekly hours per resource. Several rows on one day = a split shift. |
@@ -27,7 +27,7 @@ The full definitions are in [`src/lib/db/schema.ts`](../src/lib/db/schema.ts), w
 | `class_sessions` | One occurrence of a class (e.g. Yoga, Mon 7:00, 20 spots). A class closes automatically when every seat is taken. |
 | `customers` | Name and phone (always `+923XXXXXXXXX`). It also records whether they replied STOP, and whether the owner deleted their data. **No medical or other notes.** |
 | `bookings` | One visit by one customer, with its status (booked → confirmed → arrived → completed, or no-show / cancelled). All of a customer's bookings together are their history. |
-| `booking_items` | The actual time blocks inside a booking. A salon visit with a haircut and a facial is **one booking with two items**. |
+| `booking_items` | The actual time blocks inside a booking. A booking normally has one item. The engine also supports several back-to-back items in one booking. |
 | `reminder_rules` | When to remind, e.g. 1440 minutes (24 h) and 120 minutes (2 h) before. |
 | `message_templates` | Each business's editable message text, with `{customer_name}`-style placeholders. |
 | `scheduled_messages` | Every message the system plans to send, with its send time and status. The reminder job works from this table. |

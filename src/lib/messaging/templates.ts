@@ -58,11 +58,11 @@ export function validateTemplate(body: string): string | null {
 /** Example values for the live preview in Settings. */
 export const SAMPLE_VALUES: TemplateValues = {
   customer_name: "Ayesha",
-  service: "Haircut",
-  staff: "Sana",
+  service: "Personal Training",
+  staff: "Coach Ali",
   date: "Mon, 30 Nov",
   time: "4:30 PM",
-  business_name: "Glow Salon",
+  business_name: "Iron Fitness",
   business_phone: "0300-1234567",
   link: "https://example.com/b/AbC123",
 };

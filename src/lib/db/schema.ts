@@ -45,6 +45,8 @@ const businessId = () =>
 // ---------------------------------------------------------------------------
 // Enums (fixed lists of allowed values)
 // ---------------------------------------------------------------------------
+// Older versions also supported clinics and salons; the app now only creates gyms.
+// (The values stay in the database type: removing enum values in Postgres is risky.)
 export const businessType = pgEnum("business_type", ["clinic", "salon", "gym"]);
 
 /** click_to_send = staff tap a button that opens WhatsApp (free).
@@ -87,11 +89,11 @@ export const messageChannel = pgEnum("message_channel", [
 export const messageLogStatus = pgEnum("message_log_status", ["sent", "failed"]);
 
 // ---------------------------------------------------------------------------
-// businesses: one row per client (a clinic, salon or gym)
+// businesses: one row per client gym
 // ---------------------------------------------------------------------------
 export const businesses = pgTable("businesses", {
   id: id(),
-  /** Used in the public link: /book/<slug>  e.g. /book/glow-salon */
+  /** Used in the public link: /book/<slug>  e.g. /book/iron-fitness */
   slug: text("slug").notNull().unique(),
   name: text("name").notNull(),
   type: businessType("type").notNull(),
@@ -301,7 +303,7 @@ export const customers = pgTable(
 );
 
 // ---------------------------------------------------------------------------
-// bookings: one customer visit. A salon visit with 2 services is ONE booking
+// bookings: one customer visit. A booking may hold several back-to-back services as ONE booking
 // with 2 booking_items. The customer's history = all their bookings.
 // ---------------------------------------------------------------------------
 export const bookings = pgTable(

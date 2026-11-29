@@ -50,7 +50,7 @@ describe("WhatsApp Cloud API provider", () => {
     expect(body.template.name).toBe("appointment_reminder");
     expect(body.template.language).toEqual({ code: "en" });
     expect(body.template.components[0].parameters.map((p: { text: string }) => p.text)).toEqual([
-      "Ayesha", "Haircut", "Sana", "Mon, 30 Nov", "4:30 PM", "Glow Salon", "https://example.com/b/AbC123",
+      "Ayesha", "Personal Training", "Coach Ali", "Mon, 30 Nov", "4:30 PM", "Iron Fitness", "https://example.com/b/AbC123",
     ]);
   });
 

@@ -32,12 +32,9 @@ export default async function NewBookingPage({ searchParams }: PageProps<"/dashb
       <PageTitle title="New booking" subtitle="For phone calls and walk-ins" />
       <NewBookingForm
         catalog={catalog}
-        // Salons often do several services in one visit.
-        allowMultipleServices={business.type === "salon"}
         today={today}
         initialDate={date < today ? today : date}
         timezone={business.timezone}
-        isGym={business.type === "gym"}
         initialCustomer={initialCustomer}
       />
     </>

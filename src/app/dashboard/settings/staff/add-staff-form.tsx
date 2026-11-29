@@ -22,11 +22,11 @@ export function AddStaffForm() {
     >
       <div>
         <Label htmlFor="s-name">Name</Label>
-        <input id="s-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Dr. Ayesha Khan" className={inputClass} />
+        <input id="s-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Coach Ali" className={inputClass} />
       </div>
       <div>
         <Label htmlFor="s-title">Job title (optional)</Label>
-        <input id="s-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Dentist, Stylist, Trainer" className={inputClass} />
+        <input id="s-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Strength Trainer, Yoga Coach" className={inputClass} />
       </div>
       <ActionMessage message={message} />
       <Button type="submit" disabled={pending || name.trim().length < 2} className="w-full">

@@ -14,7 +14,7 @@ afterAll(() => testSql.end());
 
 const base: NewBusinessInput = {
   name: "Glow Salon",
-  type: "salon",
+  type: "gym",
   slug: "glow-salon",
   adminEmail: "Owner@GlowSalon.pk",
   adminPassword: "password123",

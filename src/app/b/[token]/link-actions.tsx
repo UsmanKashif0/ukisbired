@@ -25,7 +25,6 @@ interface Props {
   today: LocalDate;
   maxDate: LocalDate;
   initialDate: LocalDate;
-  allowMultipleServices: boolean;
 }
 
 export function LinkActions(props: Props) {
@@ -77,7 +76,6 @@ export function LinkActions(props: Props) {
           <BookingPicker
             fetchSlots={(input) => linkSlotsAction(props.token, input)}
             catalog={props.catalog}
-            allowMultipleServices={props.allowMultipleServices}
             lockServices
             today={props.today}
             maxDate={props.maxDate}

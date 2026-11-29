@@ -36,7 +36,6 @@ interface Props {
   fetchSlots: FetchSlots;
   /** Last date that can be chosen (online booking window). */
   maxDate?: LocalDate;
-  allowMultipleServices: boolean;
   today: LocalDate;
   initialDate: LocalDate;
   initialServiceIds?: string[];
@@ -49,10 +48,8 @@ interface Props {
   onChange: (selection: PickerSelection | null) => void;
 }
 
-const MAX_SERVICES = 5;
-
 export function BookingPicker(props: Props) {
-  const { catalog, allowMultipleServices, today, ignoreBookingId, onChange, fetchSlots, maxDate } = props;
+  const { catalog, today, ignoreBookingId, onChange, fetchSlots, maxDate } = props;
   // Classes are booked from the Classes screen, so only appointment services here.
   const services = catalog.services.filter((s) => s.kind === "appointment");
 
@@ -98,10 +95,7 @@ export function BookingPicker(props: Props) {
   }
 
   function toggleService(id: string) {
-    let next: string[];
-    if (!allowMultipleServices) next = serviceIds[0] === id ? [] : [id];
-    else if (serviceIds.includes(id)) next = serviceIds.filter((s) => s !== id);
-    else next = serviceIds.length >= MAX_SERVICES ? serviceIds : [...serviceIds, id];
+    const next = serviceIds[0] === id ? [] : [id];
     // Keep the chosen staff member only if they can still do something.
     const stillValid = staffId && next.some((sid) => services.find((s) => s.id === sid)?.resourceIds.includes(staffId));
     const nextStaff = stillValid ? staffId : null;
@@ -145,7 +139,7 @@ export function BookingPicker(props: Props) {
         </div>
       ) : (
       <div>
-        <Label>{allowMultipleServices ? "Services (tap one or more)" : "Service"}</Label>
+        <Label>Service</Label>
         <div className="flex flex-wrap gap-2">
           {services.map((s) => {
             const index = serviceIds.indexOf(s.id);
@@ -160,7 +154,6 @@ export function BookingPicker(props: Props) {
                   on ? "bg-teal-700 text-white ring-teal-700" : "bg-white text-slate-800 ring-slate-300"
                 }`}
               >
-                {on && allowMultipleServices && serviceIds.length > 1 && <span className="mr-1 font-bold">{index + 1}.</span>}
                 {s.name} <span className={on ? "text-teal-100" : "text-slate-400"}>· {s.durationMinutes} min</span>
               </button>
             );

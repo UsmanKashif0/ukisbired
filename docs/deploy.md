@@ -18,13 +18,15 @@ This takes about 30–45 minutes the first time. You'll end up with:
 
 1. At <https://supabase.com>, click **New project**. Name it e.g. `bookings-prod`, pick the region
    closest to Pakistan (e.g. Mumbai), and choose a password of **letters and numbers only**.
-2. When it's ready, click **Connect** and copy the **Transaction pooler** connection string
-   (port `6543`). Put your password in place of `[YOUR-PASSWORD]`.
+2. When it's ready, click **Connect** and copy the **Session pooler** connection string (host
+   `…pooler.supabase.com`, port `5432`). Put your password in place of `[YOUR-PASSWORD]`. Copy the
+   string exactly rather than typing it: the server name (`aws-0-…` or `aws-1-…`) differs between
+   projects. Don't use "Transaction pooler" (port 6543), which can make pages hang with this app.
 3. **Create the tables.** On your PC, in the project folder, run this in **Command Prompt** (one
    line; replace the part in quotes with your connection string):
 
    ```bash
-   set "DATABASE_URL=postgresql://postgres.xxxx:PASSWORD@aws-0-ap-south-1.pooler.supabase.com:6543/postgres" && npm run db:migrate
+   set "DATABASE_URL=postgresql://postgres.xxxx:PASSWORD@aws-0-ap-south-1.pooler.supabase.com:5432/postgres" && npm run db:migrate
    ```
 
    You should see `✅ Database is up to date`. The `set` only lasts for this Command Prompt window,
@@ -38,7 +40,7 @@ This takes about 30–45 minutes the first time. You'll end up with:
 
    | Name | Value |
    |---|---|
-   | `DATABASE_URL` | the **production** Transaction pooler string from step 1 |
+   | `DATABASE_URL` | the **production** Session pooler string from step 1 |
    | `APP_URL` | `https://your-project.vercel.app` (or your domain later), with no slash at the end |
    | `APP_SECRET` | a long random value (see below) |
    | `CRON_SECRET` | another, different long random value |

@@ -93,7 +93,6 @@ export default async function CustomerLinkPage({ params }: PageProps<"/b/[token]
           today={today}
           maxDate={lastBookableDate(view.business, now)}
           initialDate={bookingDate > today ? bookingDate : today}
-          allowMultipleServices={view.business.type === "salon"}
         />
       </div>
 

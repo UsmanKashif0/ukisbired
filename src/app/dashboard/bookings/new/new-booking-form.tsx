@@ -22,11 +22,9 @@ interface Known {
 
 export function NewBookingForm(props: {
   catalog: Catalog;
-  allowMultipleServices: boolean;
   today: LocalDate;
   initialDate: LocalDate;
   timezone: string;
-  isGym: boolean;
   initialCustomer?: { name: string; phone: string };
 }) {
   const router = useRouter();
@@ -149,7 +147,7 @@ export function NewBookingForm(props: {
         </div>
       </div>
 
-      {props.isGym && (
+      {(
         <p className="text-sm text-slate-500">
           Booking a group class? Use the <Link href="/dashboard/classes" className="font-medium text-teal-700 underline">Classes</Link> tab.
         </p>
@@ -159,7 +157,6 @@ export function NewBookingForm(props: {
         <BookingPicker
           fetchSlots={getSlotsAction}
           catalog={props.catalog}
-          allowMultipleServices={props.allowMultipleServices}
           today={props.today}
           initialDate={props.initialDate}
           onChange={setSelection}

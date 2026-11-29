@@ -77,7 +77,6 @@ export default async function PublicBookingPage({ params }: PageProps<"/book/[sl
             businessName={business.name}
             businessPhone={business.phone}
             catalog={catalog}
-            allowMultipleServices={business.type === "salon"}
             today={today}
             maxDate={lastBookableDate(business, now)}
             formToken={issueFormToken(now)}

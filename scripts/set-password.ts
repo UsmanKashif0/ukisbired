@@ -2,8 +2,8 @@
  * `npm run business:set-password` – reset a business owner's password
  * (e.g. they forgot it). Logs that login out on every device.
  *
- *   npm run business:set-password -- owner@glowsalon.pk
- *   npm run business:set-password -- owner@glowsalon.pk MyNewPassword123
+ *   npm run business:set-password -- owner@ironfitness.pk
+ *   npm run business:set-password -- owner@ironfitness.pk MyNewPassword123
  *
  * Without a password, a strong one is generated and shown once.
  */

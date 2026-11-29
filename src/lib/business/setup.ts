@@ -13,21 +13,22 @@ import { DEFAULT_REMINDER_RULES, DEFAULT_TEMPLATES } from "@/lib/messaging/defau
 export interface NewBusinessInput {
   slug: string;
   name: string;
-  type: "clinic" | "salon" | "gym";
+  /** Only gyms are supported. */
+  type?: "gym";
   phone?: string;
   address?: string;
   adminEmail: string;
   adminPassword: string;
 }
 
-export const BUSINESS_TYPES = ["clinic", "salon", "gym"] as const;
+export const BUSINESS_TYPES = ["gym"] as const;
 
 /** Checks the details and explains any problem in plain words (throws an Error). */
 export async function validateNewBusiness(db: Db, input: NewBusinessInput) {
   if (!input.name || input.name.trim().length < 2) throw new Error("Please give the business a name");
-  if (!BUSINESS_TYPES.includes(input.type)) throw new Error(`Type must be one of: ${BUSINESS_TYPES.join(", ")}`);
+  if (input.type && !BUSINESS_TYPES.includes(input.type)) throw new Error(`Type must be one of: ${BUSINESS_TYPES.join(", ")}`);
   if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(input.slug) || input.slug.length > 40) {
-    throw new Error("The link name must be lowercase letters, numbers and dashes, e.g. glow-salon");
+    throw new Error("The link name must be lowercase letters, numbers and dashes, e.g. iron-fitness");
   }
   const email = input.adminEmail.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Please enter a valid login email");
@@ -49,7 +50,7 @@ export async function createBusinessWithDefaults(db: Db, input: NewBusinessInput
       .values({
         slug: input.slug,
         name: input.name.trim(),
-        type: input.type,
+        type: "gym",
         phone: input.phone,
         address: input.address,
       })

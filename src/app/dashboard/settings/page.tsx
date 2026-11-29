@@ -12,7 +12,7 @@ export default async function SettingsPage() {
   const { business } = await requireAdmin();
   const db = getDb();
   const [catalog, offs] = await Promise.all([getCatalog(db, business.id), listUpcomingTimeOff(db, business.id)]);
-  const hasClasses = business.type === "gym" || catalog.services.some((s) => s.kind === "class");
+  const hasClasses = true; // gyms always have a class timetable
 
   const items = [
     { href: "/dashboard/settings/business", title: "Business details", text: "Name, phone, address and online booking rules" },

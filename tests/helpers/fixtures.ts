@@ -5,18 +5,18 @@ import { testDb } from "./db";
 
 let counter = 0;
 
-export async function makeBusiness(type: "clinic" | "salon" | "gym" = "clinic") {
+/** Every business is a gym; the label only makes test slugs easier to read. */
+export async function makeBusiness(label = "gym") {
   counter += 1;
   return createBusinessWithDefaults(testDb, {
-    slug: `test-${type}-${counter}`,
-    name: `Test ${type} ${counter}`,
-    type,
+    slug: `test-${label}-${counter}`,
+    name: `Test ${label} ${counter}`,
     adminEmail: `admin${counter}@example.test`,
     adminPassword: "password123",
   });
 }
 
-export async function makeResource(businessId: string, name = "Dr. Test") {
+export async function makeResource(businessId: string, name = "Coach Test") {
   const [row] = await testDb.insert(resources).values({ businessId, name }).returning();
   return row;
 }

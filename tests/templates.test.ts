@@ -5,7 +5,7 @@ import { SAMPLE_VALUES, renderTemplate, templateKeyForReminder, validateTemplate
 describe("renderTemplate", () => {
   it("fills in every variable", () => {
     expect(renderTemplate("Hi {customer_name}, {service} with {staff} on {date} at {time}. {link}", SAMPLE_VALUES)).toBe(
-      "Hi Ayesha, Haircut with Sana on Mon, 30 Nov at 4:30 PM. https://example.com/b/AbC123",
+      "Hi Ayesha, Personal Training with Coach Ali on Mon, 30 Nov at 4:30 PM. https://example.com/b/AbC123",
     );
   });
   it("leaves unknown {words} alone and tidies extra spaces", () => {

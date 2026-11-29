@@ -51,7 +51,6 @@ export default async function BookingPage({ params }: PageProps<"/dashboard/book
       <ChangeBookingForm
         bookingId={booking.id}
         catalog={catalog}
-        allowMultipleServices={business.type === "salon"}
         today={today}
         currentDate={currentDate}
         serviceIds={items.map((i) => i.serviceId)}

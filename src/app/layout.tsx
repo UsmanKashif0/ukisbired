@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Bookings & Reminders",
-  description: "Appointment booking and no-show reminders for clinics, salons and gyms",
+  description: "Membership, class and reminder system for gyms",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

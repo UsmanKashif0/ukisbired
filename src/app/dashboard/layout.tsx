@@ -35,7 +35,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
         </div>
       </header>
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 pt-4 pb-24">{children}</main>
-      <BottomNav showClasses={business.type === "gym"} />
+      <BottomNav showClasses />
     </div>
   );
 }
