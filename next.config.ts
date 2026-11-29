@@ -29,6 +29,9 @@ const nextConfig: NextConfig = {
   },
 
   turbopack: {
+    // Always treat THIS folder as the project root (a stray package-lock.json
+    // higher up, e.g. in C:\Users\<you>, otherwise confuses Next.js).
+    root: process.cwd(),
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],
