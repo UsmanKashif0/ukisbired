@@ -13,7 +13,9 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "typecheck": "next typegen && tsc --noEmit",
     "seed:demo": "tsx scripts/seed-demo.ts",
-    "reminders:run": "tsx scripts/run-reminders.ts"
+    "reminders:run": "tsx scripts/run-reminders.ts",
+    "business:create": "tsx scripts/create-business.ts",
+    "business:set-password": "tsx scripts/set-password.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",

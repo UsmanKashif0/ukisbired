@@ -522,6 +522,14 @@ async function main() {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is not set. Copy .env.example to .env.local first.");
   const { db, sql } = createDb(url);
+  const isLocal = /@(localhost|127\.0\.0\.1)[:/]/.test(url);
+  if (!process.env.DEMO_PASSWORD && !isLocal) {
+    console.warn(
+      "\n⚠  Using the default demo password (demo12345) on an ONLINE database.\n" +
+        "   Anyone who knows it could log in to the demo businesses. Set DEMO_PASSWORD in .env.local\n" +
+        "   for a public demo, and never load demo data into the database your real clients use.\n",
+    );
+  }
 
   try {
     // Remove old demo data (only the three demo slugs!).

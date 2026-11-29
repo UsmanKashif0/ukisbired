@@ -1,8 +1,30 @@
 # Bookings & Reminders
 
-Appointment booking and no-show reminder system for clinics, salons and gyms in Pakistan.
+**Appointment booking and no-show reminders for clinics, salons and gyms in Pakistan.**
 
-> 🚧 Work in progress. This README is completed in the final milestone.
+Small businesses take bookings by phone, WhatsApp and Instagram, write them in a notebook, and
+lose money when customers forget to turn up. This app:
+
+1. **Makes booking easy.** It gives each business a public booking link, and a quick
+   phone/walk-in booking screen for the receptionist.
+2. **Reminds customers automatically.** A confirmation, plus reminders 24 h and 2 h before (you can
+   change the times). Messages go out from the receptionist's WhatsApp in one tap (free), or
+   automatically through WhatsApp or SMS.
+3. **Lets customers confirm, cancel or reschedule with one tap.** Each message has a personal link,
+   and no app or login is needed.
+4. **Frees cancelled slots for rebooking.** The **Reports** page shows how many cancelled slots were
+   rebooked, and what they were worth in rupees.
+
+One system works for **clinics** (doctors, fixed slots), **salons** (several services per visit,
+chosen stylists) and **gyms** (group classes with a capacity, plus 1-on-1 sessions). It's
+configured per business; there are no separate versions. It's built for a receptionist on a
+phone.
+
+**Docs:** [Deploying](docs/deploy.md) · [WhatsApp/SMS providers](docs/messaging-providers.md) ·
+[Database tables explained](docs/database.md)
+
+**Tech:** Next.js 16 (TypeScript) · PostgreSQL (Supabase) · Drizzle ORM · Tailwind CSS · Vitest.
+Times are stored in UTC and shown in Pakistan time (Asia/Karachi).
 
 ## Run it locally (Windows, no Docker)
 
@@ -23,7 +45,8 @@ Appointment booking and no-show reminder system for clinics, salons and gyms in 
    npm run dev
    ```
 
-6. Open <http://localhost:3000/api/health>. You should see `{"ok":true,"database":"connected"}`.
+6. Open <http://localhost:3000/api/health>. You should see `"database":"connected"`. Then open
+   <http://localhost:3000> and log in with a demo account (below).
 
 ## Demo mode
 
@@ -212,6 +235,73 @@ confirm. This:
 Past bookings stay as **anonymous** numbers, so reports remain correct. If the same phone number
 books again later, it starts as a new customer.
 
+## Deploying
+
+See **[docs/deploy.md](docs/deploy.md)** for step-by-step instructions. In short:
+
+1. Create a production Supabase project and run `npm run db:migrate` against it.
+2. Import the GitHub repo into Vercel and set the environment variables listed below.
+3. Point a scheduler (cron-job.org every 5 minutes, or Vercel Cron on Pro) at
+   `/api/cron/reminders`, and add the GitHub backup secrets.
+4. Check `/api/health` on the live site.
+
+## Environment variables
+
+Copy `.env.example` to `.env.local` on your PC. On Vercel, set the same names under
+Project › Settings › Environment Variables. **Never commit `.env.local`**: it's ignored by git on
+purpose.
+
+| Variable | Needed | What it's for |
+|---|---|---|
+| `DATABASE_URL` | Always | Postgres connection string (Supabase "Transaction pooler") |
+| `APP_URL` | Always | The site's public address, used in booking links and message links |
+| `APP_SECRET` | Live site | Signs the booking form's anti-bot ticket. Long and random. |
+| `CRON_SECRET` | Live site | Password for `/api/cron/reminders`. Long and random. |
+| `MESSAGE_PROVIDER` | Optional | `console` (default, test), `whatsapp_cloud` or `twilio_sms`, for Automatic mode |
+| `WHATSAPP_*`, `TWILIO_*` | Optional | Provider settings. See [docs/messaging-providers.md](docs/messaging-providers.md). |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Optional | Cloudflare "I'm human" check on the booking page |
+| `TEST_DATABASE_URL` | Optional | A separate database for the database tests (they empty it) |
+| `DEMO_PASSWORD` | Optional | Password for the demo logins created by `npm run seed:demo` |
+
+`/api/health` on any deployment shows yes/no checks for the important ones. It never shows their
+values.
+
+## Adding a new business (a new client)
+
+Run these against the database the client will use: production, or your laptop database for
+testing.
+
+```bash
+npm run business:create
+```
+
+It asks for the business name, type (clinic/salon/gym), booking link name, the owner's login email,
+and optionally phone and address. It creates the business with its single login, default reminders
+(24 h + 2 h) and default messages, then prints the **booking link**, **login** and a generated
+**password**. You can also pass everything in one line:
+
+```bash
+npm run business:create -- --name "Glow Salon" --type salon --email owner@glowsalon.pk --phone "0300-1234567"
+```
+
+The owner then logs in and sets things up under **⚙ Settings**: staff and working hours, then
+services, then message wording. Settings also shows the booking link to share.
+
+Forgot password? `npm run business:set-password -- owner@glowsalon.pk` sets a new one, shows it
+once, and logs them out everywhere.
+
+## Switching messaging modes
+
+Open **⚙ Settings › Messages & reminders › How messages are sent**:
+
+- **Click-to-send (free, default):** due messages wait on the **Messages** screen; each tap opens
+  WhatsApp with the text ready.
+- **Automatic:** the reminder job sends messages through `MESSAGE_PROVIDER`. Set up the provider
+  first ([docs/messaging-providers.md](docs/messaging-providers.md)). With the default `console`
+  provider, messages are only printed in the server log, so customers receive nothing.
+
+Each business chooses its own mode, and you can switch back at any time.
+
 ## How booking works (the booking engine)
 
 All booking logic lives in [`src/lib/booking/`](src/lib/booking/index.ts):
@@ -253,7 +343,56 @@ There are two kinds of tests:
 - **GitHub always runs every test** after every push (see `.github/workflows/test.yml`), and fails
   if the database tests can't run.
 
+## Project structure
+
+```
+src/
+  app/                    pages and API routes (Next.js App Router)
+    book/[slug]/          public booking page
+    b/[token]/            customer's confirm / cancel / reschedule page
+    dashboard/            staff screens: today, week, bookings, customers, classes,
+                          messages, reports, settings
+    api/cron/reminders/   the reminder job's web address
+    api/webhooks/whatsapp/ incoming WhatsApp messages (STOP)
+  lib/
+    booking/              the booking engine: availability, create/cancel/reschedule, classes
+    messaging/            planning, templates, the reminder job, click-to-send, providers
+    reports/              report numbers
+    settings/             staff, services, hours, time off, timetable, "needs attention"
+    public/               online booking and customer links (spam protection)
+    auth/ security/       login, sessions, tokens, rate limits
+    db/                   database tables (schema.ts) and connection
+  components/             shared UI pieces
+drizzle/                  database migrations (SQL)
+scripts/                  seed-demo, migrate, create-business, set-password, run-reminders
+tests/                    automated tests (*.db.test.ts need a test database)
+docs/                     deployment, providers, database explained
+```
+
+## Extending it later
+
+It's built so these can be added without rewriting what's there:
+
+- **Online deposits (JazzCash / Easypaisa):** add a `payments` table linked to `bookings`, a
+  `lib/payments/` module with one provider interface (like `lib/messaging/providers/`), and a
+  "pay deposit" step on the public booking page before `createOnlineBooking`.
+- **Re-booking campaigns:** customer history and the message log already exist. A campaign is a new
+  message type in `scheduled_messages` plus a template. Marketing messages need customer opt-in,
+  and WhatsApp charges more for them.
+- **White-label for several clients:** every table is already separated by `business_id`. Add a
+  logo and colours to `businesses`, and optionally look the business up by custom domain in
+  `src/proxy.ts`.
+
 ## Privacy
 
-This system stores only a customer's **name, phone number and appointment details**.
-It does **not** store medical details, diagnoses or notes, and must not be used to.
+- **Only the minimum is stored:** a customer's **name**, **mobile number** and **appointment
+  details** (date, service, staff, status), plus a log of the reminder messages sent to them.
+- **No medical information.** There are no fields for medical details, diagnoses, symptoms or
+  notes, and clinics must not put such information in names or anywhere else. This is a booking
+  tool, not a patient record.
+- **Deleting data:** owners can erase a customer's personal data at any time (see "Privacy:
+  deleting a customer's data" above).
+- **Opt-outs:** customers can stop messages from their link page, by replying STOP (automatic
+  WhatsApp), or by asking staff.
+- **Secrets stay out of the code:** passwords are stored only as scrypt hashes, and login cookies
+  and customer links only as SHA-256 hashes. Secrets live in environment variables, never in git.

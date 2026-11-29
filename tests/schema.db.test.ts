@@ -196,12 +196,12 @@ describe("createBusinessWithDefaults", () => {
       import("@/lib/business/setup").then(({ createBusinessWithDefaults }) =>
         createBusinessWithDefaults(testDb, {
           slug: "Bad Slug!",
-          name: "x",
+          name: "Some Business",
           type: "gym",
           adminEmail: "x@example.test",
           adminPassword: "password123",
         }),
       ),
-    ).rejects.toThrow(/Slug/);
+    ).rejects.toThrow(/link name/);
   });
 });

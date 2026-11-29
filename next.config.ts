@@ -9,6 +9,25 @@ import type { NextConfig } from "next";
  * means staff never see out-of-date bookings.
  */
 const nextConfig: NextConfig = {
+  // Don't advertise which framework we use.
+  poweredByHeader: false,
+
+  /** Standard security headers on every page. */
+  headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" }, // browsers mustn't guess file types
+          { key: "X-Frame-Options", value: "DENY" }, // no one can show our pages inside their site (clickjacking)
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" }, // don't leak full URLs to other sites
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" }, // we never need these
+          { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" }, // HTTPS only (live site)
+        ],
+      },
+    ];
+  },
+
   turbopack: {
     rules: {
       "*.css": {

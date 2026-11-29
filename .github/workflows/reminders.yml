@@ -1,0 +1,37 @@
+# BACKUP scheduler for the reminder job (free).
+#
+# Every 30 minutes GitHub calls your live site's /api/cron/reminders.
+# Your main scheduler (cron-job.org or Vercel Cron, every 5 minutes) does the
+# real work; this is a safety net in case it stops. Calling the job extra
+# times is harmless – it never sends a message twice.
+#
+# Setup: GitHub repo -> Settings -> Secrets and variables -> Actions ->
+#   New repository secret:  APP_URL      (e.g. https://bookings.example.com)
+#                           CRON_SECRET  (same value as on Vercel)
+# Until both are set, this workflow just skips.
+#
+# Notes: GitHub may run scheduled jobs late when busy, and pauses schedules
+# after 60 days without any commits to the repo.
+name: Reminder job (backup)
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch: # lets you run it by hand from the Actions tab
+
+jobs:
+  call-reminder-job:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Call /api/cron/reminders
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "APP_URL / CRON_SECRET secrets are not set yet – skipping."
+            exit 0
+          fi
+          curl --fail --silent --show-error --max-time 60 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "${APP_URL%/}/api/cron/reminders"

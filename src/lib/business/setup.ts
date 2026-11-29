@@ -4,6 +4,7 @@
  * default message templates. Used by the demo seed and, later, by the
  * "add a new business" script.
  */
+import { eq } from "drizzle-orm";
 import { hashPassword } from "@/lib/auth/password";
 import type { Db } from "@/lib/db/client";
 import { adminUsers, businesses, messageTemplates, reminderRules } from "@/lib/db/schema";
@@ -19,10 +20,26 @@ export interface NewBusinessInput {
   adminPassword: string;
 }
 
-export async function createBusinessWithDefaults(db: Db, input: NewBusinessInput) {
-  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(input.slug)) {
-    throw new Error("Slug must be lowercase letters, numbers and dashes, e.g. glow-salon");
+export const BUSINESS_TYPES = ["clinic", "salon", "gym"] as const;
+
+/** Checks the details and explains any problem in plain words (throws an Error). */
+export async function validateNewBusiness(db: Db, input: NewBusinessInput) {
+  if (!input.name || input.name.trim().length < 2) throw new Error("Please give the business a name");
+  if (!BUSINESS_TYPES.includes(input.type)) throw new Error(`Type must be one of: ${BUSINESS_TYPES.join(", ")}`);
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(input.slug) || input.slug.length > 40) {
+    throw new Error("The link name must be lowercase letters, numbers and dashes, e.g. glow-salon");
   }
+  const email = input.adminEmail.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Please enter a valid login email");
+  if (input.adminPassword.length < 8) throw new Error("The password must be at least 8 characters");
+  const [slugTaken] = await db.select({ id: businesses.id }).from(businesses).where(eq(businesses.slug, input.slug));
+  if (slugTaken) throw new Error(`The link name "${input.slug}" is already used by another business`);
+  const [emailTaken] = await db.select({ id: adminUsers.id }).from(adminUsers).where(eq(adminUsers.email, email));
+  if (emailTaken) throw new Error(`The email ${email} already has a login`);
+}
+
+export async function createBusinessWithDefaults(db: Db, input: NewBusinessInput) {
+  await validateNewBusiness(db, input);
   const passwordHash = await hashPassword(input.adminPassword);
 
   // A transaction: either everything below is saved, or nothing is.
@@ -31,7 +48,7 @@ export async function createBusinessWithDefaults(db: Db, input: NewBusinessInput
       .insert(businesses)
       .values({
         slug: input.slug,
-        name: input.name,
+        name: input.name.trim(),
         type: input.type,
         phone: input.phone,
         address: input.address,
