@@ -15,7 +15,13 @@
  */
 import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, ne, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "@/lib/db/client";
-import { PG_EXCLUSION_VIOLATION, PG_UNIQUE_VIOLATION, pgErrorCode } from "@/lib/db/errors";
+import {
+  PG_DEADLOCK,
+  PG_EXCLUSION_VIOLATION,
+  PG_SERIALIZATION_FAILURE,
+  PG_UNIQUE_VIOLATION,
+  pgErrorCode,
+} from "@/lib/db/errors";
 import { bookingItems, bookingStatus, bookings, scheduledMessages } from "@/lib/db/schema";
 import { startOfLocalDay, toLocalParts, type LocalDate } from "@/lib/time";
 import { computeSlots, planAt, type PlannedItem, type Slot } from "./availability";
@@ -34,16 +40,20 @@ export type BookingSource = "online" | "phone" | "walk_in";
 export type Booking = typeof bookings.$inferSelect;
 export type BookingItem = typeof bookingItems.$inferSelect;
 
-const MAX_ATTEMPTS = 3;
+const MAX_ATTEMPTS = 4;
 
 const slotTaken = () =>
   new BookingError("SLOT_TAKEN", "Sorry, that time was just booked by someone else. Please choose another time.");
 const slotUnavailable = () =>
   new BookingError("SLOT_UNAVAILABLE", "That time is not available. Please choose another time.");
 
+/** Database errors that mean "someone else was booking at the same moment – try again". */
+const RETRYABLE = new Set([PG_EXCLUSION_VIOLATION, PG_UNIQUE_VIOLATION, PG_DEADLOCK, PG_SERIALIZATION_FAILURE]);
+
 /**
- * Runs `fn` and, if the database reports a booking clash (or a duplicate
- * customer created at the same moment), runs it again with fresh data.
+ * Runs `fn` and, if the database reports a clash with another booking made at
+ * the same moment, waits a few random milliseconds and runs it again with
+ * fresh data (for "any available" that usually finds another free person).
  */
 async function withConflictRetry<T>(fn: (attempt: number) => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt++) {
@@ -51,9 +61,12 @@ async function withConflictRetry<T>(fn: (attempt: number) => Promise<T>): Promis
       return await fn(attempt);
     } catch (err) {
       const code = pgErrorCode(err);
-      const retryable = code === PG_EXCLUSION_VIOLATION || code === PG_UNIQUE_VIOLATION;
-      if (retryable && attempt < MAX_ATTEMPTS) continue;
-      if (code === PG_EXCLUSION_VIOLATION) throw slotTaken();
+      if (code && RETRYABLE.has(code) && attempt < MAX_ATTEMPTS) {
+        // Random pause so two clashing requests don't collide again immediately.
+        await new Promise((r) => setTimeout(r, 5 + Math.random() * 25 * attempt));
+        continue;
+      }
+      if (code === PG_EXCLUSION_VIOLATION || code === PG_DEADLOCK || code === PG_SERIALIZATION_FAILURE) throw slotTaken();
       throw err;
     }
   }

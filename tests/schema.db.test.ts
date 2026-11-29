@@ -110,7 +110,9 @@ describe("double-booking protection (database rule)", () => {
     const lost = attempts.filter((a) => a.status === "rejected");
     expect(won).toHaveLength(1);
     expect(lost).toHaveLength(4);
-    for (const l of lost) expect(pgCode((l as PromiseRejectedResult).reason)).toBe("23P01");
+    // Losers are rejected with "overlap" (23P01) or, if they collided at the
+    // exact same instant, "deadlock detected" (40P01). Either way: refused.
+    for (const l of lost) expect(["23P01", "40P01"]).toContain(pgCode((l as PromiseRejectedResult).reason));
   });
 });
 
