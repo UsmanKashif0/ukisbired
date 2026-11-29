@@ -6,7 +6,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { createBookingAction, lookupCustomerAction } from "@/app/dashboard/actions";
+import { createBookingAction, getSlotsAction, lookupCustomerAction } from "@/app/dashboard/actions";
 import { BookingPicker, type PickerSelection } from "@/components/booking-picker";
 import { Alert, Button, Label, Spinner, inputClass } from "@/components/ui";
 import { REPEAT_NO_SHOW_THRESHOLD } from "@/lib/format";
@@ -157,6 +157,7 @@ export function NewBookingForm(props: {
 
       <div className="rounded-xl bg-white p-4 ring-1 ring-slate-200">
         <BookingPicker
+          fetchSlots={getSlotsAction}
           catalog={props.catalog}
           allowMultipleServices={props.allowMultipleServices}
           today={props.today}

@@ -26,6 +26,7 @@ import { cleanCustomerInput } from "@/lib/booking/customers";
 import { getDb } from "@/lib/db/client";
 import { customers } from "@/lib/db/schema";
 import { findCustomerByPhone } from "@/lib/dashboard/queries";
+import type { SlotOption } from "@/components/booking-picker";
 import { formatLocalTime } from "@/lib/time";
 
 export type { ActionResult };
@@ -66,12 +67,6 @@ export async function cancelBookingAction(bookingId: string) {
     refreshDashboard();
     return null;
   });
-}
-
-export interface SlotOption {
-  startsAt: string; // ISO string (UTC)
-  label: string; // "3:30 PM"
-  staff: string[]; // resource ids, one per service
 }
 
 /** Available start times for the booking form / reschedule picker. */

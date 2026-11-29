@@ -1,6 +1,8 @@
 /** SETTINGS menu (for the owner). */
 import Link from "next/link";
-import { PageTitle } from "@/components/ui";
+import { ShareLink } from "@/components/share-link";
+import { Card, PageTitle } from "@/components/ui";
+import { env } from "@/lib/env";
 import { requireAdmin } from "@/lib/auth/current";
 import { getDb } from "@/lib/db/client";
 import { getCatalog } from "@/lib/dashboard/queries";
@@ -23,6 +25,10 @@ export default async function SettingsPage() {
   return (
     <>
       <PageTitle title="Settings" subtitle={business.name} />
+      <Card className="mb-4">
+        <h2 className="mb-2 font-semibold">Your online booking link</h2>
+        <ShareLink url={`${env().APP_URL.replace(/\/$/, "")}/book/${business.slug}`} businessName={business.name} />
+      </Card>
       <ul className="divide-y divide-slate-100 rounded-xl bg-white ring-1 ring-slate-200">
         {items.map((i) => (
           <li key={i.href}>
@@ -37,8 +43,8 @@ export default async function SettingsPage() {
         ))}
       </ul>
       <p className="mt-4 text-sm text-slate-500">
-        Your booking link name is <span className="font-mono">{business.slug}</span>. It can&apos;t be changed here, so links you&apos;ve already
-        shared keep working.
+        The link name <span className="font-mono">{business.slug}</span> can&apos;t be changed here, so links you&apos;ve already shared keep
+        working.
       </p>
     </>
   );

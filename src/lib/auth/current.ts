@@ -6,7 +6,7 @@
  * that business's id, so one client can never see another client's data.
  */
 import "server-only";
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { getDb } from "@/lib/db/client";
@@ -43,8 +43,4 @@ export async function endSession() {
   store.delete(SESSION_COOKIE);
 }
 
-/** The visitor's IP address (Vercel sets x-forwarded-for). Used for rate limiting. */
-export async function clientIp(): Promise<string> {
-  const h = await headers();
-  return h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "unknown";
-}
+export { clientIp } from "@/lib/security/request";

@@ -39,6 +39,30 @@ demo businesses and never touches real ones.
 The password is `DEMO_PASSWORD` from `.env.local`, or `demo12345` if that is empty.
 All demo phone numbers are fake (`0300-0001xxx` style), so don't send messages to them.
 
+## Public booking page (for customers)
+
+Every business gets a link like **`https://your-app.com/book/demo-salon`**. You'll find it, with
+Copy and WhatsApp buttons, at the top of **Settings**. Put it in the Instagram bio, WhatsApp status
+and Google profile.
+
+Customers pick a service (salons can pick several), a staff member or "any available", a day and a
+free time, then enter their name and mobile number. They don't need an account.
+
+- **Only genuinely free times are shown.** The page follows the online rules from Settings: minimum
+  notice, how far ahead, and the time-slot gap. Phone-only services and gym classes are hidden; a
+  note tells customers to call for classes.
+- **Two people can't book the same slot.** The second person sees "Sorry, that time was just booked"
+  and the list of times reloads.
+- **Spam protection:**
+  1. A hidden "honeypot" field that real people never see, but bots fill in.
+  2. A signed timing ticket. The form must be open at least 3 seconds, and tickets older than
+     12 hours are refused. It's signed with `APP_SECRET`.
+  3. Rate limits: 10 booking attempts per hour per IP address, 6 per day per phone number, and
+     200 time lookups per 10 minutes per IP address.
+  4. At most 3 upcoming online bookings per phone number.
+  5. Optional **Cloudflare Turnstile** "I'm human" check. It's free, and switches on when
+     `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` are set.
+
 ## Staff dashboard
 
 Open <http://localhost:3000> and sign in (demo: `admin@demo-clinic.test` / `demo12345`).

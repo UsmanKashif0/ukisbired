@@ -5,10 +5,25 @@
  * the choice changes, and reports the selected slot to its parent.
  */
 import { useRef, useState, useTransition } from "react";
-import { getSlotsAction, type SlotOption } from "@/app/dashboard/actions";
 import type { Catalog } from "@/lib/dashboard/queries";
 import { addDays, type LocalDate } from "@/lib/time";
 import { Label, Spinner, inputClass } from "./ui";
+
+/** One free start time, as sent from the server. */
+export interface SlotOption {
+  startsAt: string; // ISO string (UTC)
+  label: string; // "3:30 PM"
+  staff: string[]; // resource ids, one per service
+}
+
+export type SlotResult = { ok: true; data: SlotOption[] } | { ok: false; error: string };
+
+/** How the picker asks the server for free times (staff and public pages use different rules). */
+export type FetchSlots = (input: {
+  items: { serviceId: string; resourceId: string | null }[];
+  date: string;
+  ignoreBookingId?: string;
+}) => Promise<SlotResult>;
 
 export interface PickerSelection {
   items: { serviceId: string; resourceId: string | null }[];
@@ -17,7 +32,10 @@ export interface PickerSelection {
 }
 
 interface Props {
-  catalog: Catalog;
+  catalog: Pick<Catalog, "services" | "resources">;
+  fetchSlots: FetchSlots;
+  /** Last date that can be chosen (online booking window). */
+  maxDate?: LocalDate;
   allowMultipleServices: boolean;
   today: LocalDate;
   initialDate: LocalDate;
@@ -32,7 +50,7 @@ interface Props {
 const MAX_SERVICES = 5;
 
 export function BookingPicker(props: Props) {
-  const { catalog, allowMultipleServices, today, ignoreBookingId, onChange } = props;
+  const { catalog, allowMultipleServices, today, ignoreBookingId, onChange, fetchSlots, maxDate } = props;
   // Classes are booked from the Classes screen, so only appointment services here.
   const services = catalog.services.filter((s) => s.kind === "appointment");
 
@@ -67,7 +85,7 @@ export function BookingPicker(props: Props) {
     const id = ++requestId.current;
     setError(null);
     startLoading(async () => {
-      const result = await getSlotsAction({ items: itemsFor(ids, staff), date: day, ignoreBookingId });
+      const result = await fetchSlots({ items: itemsFor(ids, staff), date: day, ignoreBookingId });
       if (id !== requestId.current) return; // a newer request is on its way
       if (result.ok) setSlots(result.data);
       else {
@@ -174,6 +192,7 @@ export function BookingPicker(props: Props) {
               id="booking-date"
               type="date"
               min={today}
+              max={maxDate}
               value={date}
               onChange={(e) => chooseDate(e.target.value)}
               className={`${inputClass} w-auto flex-1`}
