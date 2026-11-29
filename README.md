@@ -124,14 +124,18 @@ or reschedule.
 | Mode | How it works | Cost |
 |---|---|---|
 | **Click-to-send** (default) | Due messages appear on the **Messages** screen, with a green banner on Today. Tap **Send on WhatsApp** and WhatsApp opens with the text ready; it's marked as sent. **Skip** if it isn't needed. | Free |
-| **Automatic** | The reminder job sends messages through a provider set by `MESSAGE_PROVIDER`. Only the `console` test provider exists so far; real WhatsApp/SMS providers come in Milestone 9. Anything that fails shows on the Messages screen to send by hand. | Provider charges |
+| **Automatic** | The reminder job sends messages through the provider set by `MESSAGE_PROVIDER`: `console` (test), `whatsapp_cloud` (Meta, using pre-approved templates) or `twilio_sms`. Anything that fails shows on the Messages screen to send by hand. See **[docs/messaging-providers.md](docs/messaging-providers.md)** for setup, and for what to check about prices and approval first. | Provider charges |
 
 - **Editing messages:** each message type can be edited, with a live preview. The `{customer_name}`,
   `{service}`, `{staff}`, `{date}`, `{time}`, `{business_name}`, `{business_phone}` and `{link}`
   placeholders are filled in automatically. `{link}` must stay in every message.
-- **STOP / opt-outs:** in click-to-send mode, replies go to the receptionist's WhatsApp. If a customer
-  writes STOP, open their profile and tap **Stop messages**. All their unsent messages are cancelled,
-  and nothing more is planned for them.
+- **STOP / opt-outs:**
+  - **Click-to-send:** replies go to the receptionist's WhatsApp. If a customer writes STOP, open
+    their profile and tap **Stop messages**. All their unsent messages are cancelled, and nothing
+    more is planned for them.
+  - **Automatic WhatsApp:** STOP replies arrive through the webhook and opt the number out
+    automatically.
+  - **Anyone:** customers can also tap "Stop messages from us" on their link page.
 - **Message log:** every message (who, what, when, how, sent or failed) is in the log. See "Recently
   sent" on the Messages screen, and each customer's profile.
 
@@ -179,6 +183,34 @@ this, including three job runs at the same moment and a crash mid-send.
 **Setting up the scheduler:** this is covered in the deployment guide (Milestone 10). In short, use
 Vercel Cron (Pro plan) or a free pinging service like cron-job.org, every 5 minutes. The endpoint is
 safe to call as often as you like.
+
+## Reports (📊 in the top bar)
+
+The numbers that show a client the product works, for 7, 30 or 90 days, this month or last month:
+
+- **Slots recovered**: cancelled slots that someone else rebooked, with their estimated value in
+  rupees (the sum of service prices). This is the headline number.
+- **Confirmation rate**, **cancellation rate** and **no-show rate**, each compared with the previous
+  period of the same length (▲/▼, "better" or "worse").
+- **Bookings per day** (per week for 90 days), with hover or tap details and a table view.
+- **Where bookings come from** (online, phone, walk-in), and each staff member's bookings and
+  no-show rate.
+
+Exactly how each number is calculated is written at the bottom of the page. Past bookings that
+staff never marked as arrived or no-show are flagged, because they can't count towards the
+no-show rate.
+
+## Privacy: deleting a customer's data
+
+On a customer's profile, the owner can tap **Delete this customer's data** and type DELETE to
+confirm. This:
+
+- erases their name, phone number and the text of messages sent to them;
+- cancels their upcoming bookings, so those slots free up;
+- disables their links.
+
+Past bookings stay as **anonymous** numbers, so reports remain correct. If the same phone number
+books again later, it starts as a new customer.
 
 ## How booking works (the booking engine)
 

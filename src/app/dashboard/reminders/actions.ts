@@ -6,6 +6,7 @@ import { runAction } from "@/lib/actions";
 import { getDb } from "@/lib/db/client";
 import { env } from "@/lib/env";
 import { prepareClickToSend, skipMessage } from "@/lib/messaging/click-to-send";
+import { deleteCustomerData } from "@/lib/customers/delete-data";
 import { resetTemplate, saveTemplate, setCustomerOptOut, setMessagingMode, setReminderTimes } from "@/lib/messaging/settings";
 
 const uuid = z.string().uuid();
@@ -65,5 +66,14 @@ export async function setMessagingModeAction(mode: string) {
     await setMessagingMode(getDb(), business.id, z.enum(["click_to_send", "automated"]).parse(mode));
     refresh();
     return null;
+  });
+}
+
+/** Privacy: erase a customer's personal data (keeps anonymous booking counts). */
+export async function deleteCustomerAction(customerId: string) {
+  return runAction(async ({ business }) => {
+    const result = await deleteCustomerData(getDb(), business.id, uuid.parse(customerId));
+    refresh();
+    return result;
   });
 }

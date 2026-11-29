@@ -20,8 +20,11 @@ export default async function DashboardLayout({ children }: { children: ReactNod
         <div className="mx-auto flex h-12 max-w-3xl items-center justify-between px-4">
           <span className="truncate font-semibold text-slate-900">{business.name}</span>
           <div className="flex items-center">
-            <Link href="/dashboard/settings" className="flex min-h-11 items-center px-2 text-sm text-slate-600 hover:text-slate-900">
-              ⚙ Settings
+            <Link href="/dashboard/reports" aria-label="Reports" className="flex min-h-11 items-center px-2 text-sm text-slate-600 hover:text-slate-900">
+              📊<span className="ml-1 hidden sm:inline">Reports</span>
+            </Link>
+            <Link href="/dashboard/settings" aria-label="Settings" className="flex min-h-11 items-center px-2 text-sm text-slate-600 hover:text-slate-900">
+              ⚙<span className="ml-1 hidden sm:inline">Settings</span>
             </Link>
             <form action={logoutAction}>
               <button type="submit" className="min-h-11 px-2 text-sm text-slate-500 hover:text-slate-800">

@@ -9,6 +9,7 @@ import { getCustomerProfile } from "@/lib/dashboard/queries";
 import { dateAndTime, phoneDisplay } from "@/lib/format";
 import { desc, eq } from "drizzle-orm";
 import { messageLog } from "@/lib/db/schema";
+import { DeleteCustomerButton } from "./delete-customer-button";
 import { OptOutButton } from "./opt-out-button";
 import { RenameForm } from "./rename-form";
 
@@ -58,6 +59,13 @@ export default async function CustomerPage({ params }: PageProps<"/dashboard/cus
           </dl>
           {customer.phone && <RenameForm customerId={customer.id} name={customer.name} />}
           {customer.phone && <OptOutButton customerId={customer.id} optedOut={customer.optedOutAt !== null} />}
+          {customer.deletedAt ? (
+            <p className="mt-3 text-sm text-slate-500">This customer&apos;s personal data was deleted.</p>
+          ) : (
+            <div className="mt-3 border-t border-slate-100 pt-2">
+              <DeleteCustomerButton customerId={customer.id} upcoming={stats.upcoming} />
+            </div>
+          )}
         </Card>
 
         <section>

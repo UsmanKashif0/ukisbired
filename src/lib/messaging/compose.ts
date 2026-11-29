@@ -9,10 +9,21 @@ import { bookingItems, bookings, businesses, customers, messageTemplates, resour
 import { actionLink, createActionToken } from "@/lib/security/action-tokens";
 import { formatLocalDate, formatLocalTime } from "@/lib/time";
 import { DEFAULT_TEMPLATES } from "./default-templates";
-import { renderTemplate } from "./templates";
+import { renderTemplate, type TemplateValues } from "./templates";
 
 export type Composed =
-  | { ok: true; to: string; body: string; businessId: string; bookingId: string; customerId: string }
+  | {
+      ok: true;
+      to: string;
+      body: string;
+      /** Which kind of message (WhatsApp API providers send a matching pre-approved template). */
+      templateKey: string;
+      /** The filled-in values, for providers that need them separately. */
+      values: TemplateValues;
+      businessId: string;
+      bookingId: string;
+      customerId: string;
+    }
   | { ok: false; reason: string };
 
 export async function composeMessage(db: DbOrTx, scheduledMessageId: string, appUrl: string, now = new Date()): Promise<Composed> {
@@ -45,7 +56,7 @@ export async function composeMessage(db: DbOrTx, scheduledMessageId: string, app
     .where(and(eq(messageTemplates.businessId, business.id), eq(messageTemplates.key, message.templateKey)));
 
   const token = await createActionToken(db, booking);
-  const body = renderTemplate(template?.body ?? DEFAULT_TEMPLATES[message.templateKey] ?? DEFAULT_TEMPLATES.reminder_soon, {
+  const values: TemplateValues = {
     customer_name: customer.name.split(" ")[0], // first name feels friendlier
     service: items.map((i) => i.service).join(" + "),
     staff: [...new Set(items.map((i) => i.staff))].join(" & "),
@@ -54,6 +65,16 @@ export async function composeMessage(db: DbOrTx, scheduledMessageId: string, app
     business_name: business.name,
     business_phone: business.phone ?? "",
     link: actionLink(appUrl, token),
-  });
-  return { ok: true, to: customer.phone, body, businessId: business.id, bookingId: booking.id, customerId: customer.id };
+  };
+  const body = renderTemplate(template?.body ?? DEFAULT_TEMPLATES[message.templateKey] ?? DEFAULT_TEMPLATES.reminder_soon, values);
+  return {
+    ok: true,
+    to: customer.phone,
+    body,
+    templateKey: message.templateKey,
+    values,
+    businessId: business.id,
+    bookingId: booking.id,
+    customerId: customer.id,
+  };
 }

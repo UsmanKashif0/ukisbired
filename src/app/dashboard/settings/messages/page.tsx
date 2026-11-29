@@ -40,6 +40,12 @@ export default async function MessageSettingsPage() {
 
         <Card>
           <h2 className="mb-2 font-semibold">What the messages say</h2>
+          {providerName === "whatsapp_cloud" && business.messagingMode === "automated" && (
+            <p className="mb-3 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900 ring-1 ring-sky-200">
+              Automatic WhatsApp messages use your templates approved by Meta (WhatsApp requires this), not the texts below. The texts below are
+              used for click-to-send. See docs/messaging-providers.md.
+            </p>
+          )}
           <VariableHelp />
           <div className="mt-4 space-y-6">
             {TEMPLATE_KEYS.map((key) => (

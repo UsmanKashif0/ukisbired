@@ -91,7 +91,7 @@ export async function runReminderJob(
 
     let outcome: Awaited<ReturnType<MessageProvider["send"]>>;
     try {
-      outcome = await opts.provider.send({ to: composed.to, body: composed.body });
+      outcome = await opts.provider.send({ to: composed.to, body: composed.body, templateKey: composed.templateKey, values: composed.values });
     } catch (err) {
       outcome = { ok: false, error: err instanceof Error ? err.message : "Unknown error" };
     }
