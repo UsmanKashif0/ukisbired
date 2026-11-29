@@ -1,0 +1,65 @@
+/** SERVICES list + add a new service. */
+import { asc, eq } from "drizzle-orm";
+import Link from "next/link";
+import { BackLink } from "@/components/back-link";
+import { Alert, Card, EmptyState, PageTitle } from "@/components/ui";
+import { requireAdmin } from "@/lib/auth/current";
+import { getDb } from "@/lib/db/client";
+import { resourceServices, services } from "@/lib/db/schema";
+import { pkr } from "@/lib/format";
+import { ServiceForm } from "./service-form";
+
+export default async function ServicesPage({ searchParams }: PageProps<"/dashboard/settings/services">) {
+  const { business } = await requireAdmin();
+  const added = (await searchParams).added === "1";
+  const db = getDb();
+  const [list, links] = await Promise.all([
+    db.select().from(services).where(eq(services.businessId, business.id)).orderBy(asc(services.sortOrder), asc(services.name)),
+    db.select().from(resourceServices).where(eq(resourceServices.businessId, business.id)),
+  ]);
+
+  return (
+    <>
+      <BackLink href="/dashboard/settings" label="Settings" />
+      <PageTitle title="Services" />
+      {added && (
+        <div className="mb-4">
+          <Alert tone="success">✓ Service added. Now tick it on each staff member who does it (Settings › Staff).</Alert>
+        </div>
+      )}
+      {list.length === 0 ? (
+        <EmptyState title="No services yet">Add your first service below.</EmptyState>
+      ) : (
+        <ul className="mb-6 divide-y divide-slate-100 rounded-xl bg-white ring-1 ring-slate-200">
+          {list.map((s) => {
+            const staffCount = links.filter((l) => l.serviceId === s.id).length;
+            return (
+              <li key={s.id}>
+                <Link href={`/dashboard/settings/services/${s.id}`} className={`flex items-center gap-3 px-4 py-3 ${s.active ? "" : "opacity-60"}`}>
+                  <div className="flex-1">
+                    <div className="font-medium">
+                      {s.name}
+                      {!s.active && <span className="ml-1 text-xs font-normal text-slate-500">(inactive)</span>}
+                    </div>
+                    <div className={`text-sm ${s.active && staffCount === 0 ? "text-amber-700" : "text-slate-500"}`}>
+                      {s.durationMinutes} min
+                      {s.pricePkr != null && ` · ${pkr(s.pricePkr)}`}
+                      {s.kind === "class" && ` · class of ${s.defaultCapacity}`}
+                      {!s.bookableOnline && " · phone only"}
+                      {s.active && staffCount === 0 && " · no staff assigned yet"}
+                    </div>
+                  </div>
+                  <span aria-hidden className="text-slate-400">›</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <Card>
+        <h2 className="mb-3 font-semibold">Add a service</h2>
+        <ServiceForm />
+      </Card>
+    </>
+  );
+}

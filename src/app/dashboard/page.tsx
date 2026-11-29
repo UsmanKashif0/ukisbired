@@ -11,7 +11,7 @@ import { DateNav, parseDateParam } from "@/components/date-nav";
 import { Alert, EmptyState, LinkButton, PageTitle } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/current";
 import { getDb } from "@/lib/db/client";
-import { getCatalog, getDayAgenda } from "@/lib/dashboard/queries";
+import { countNeedsAttention, getCatalog, getDayAgenda } from "@/lib/dashboard/queries";
 import { localToday, localToUtc } from "@/lib/time";
 
 export default async function TodayPage({ searchParams }: PageProps<"/dashboard">) {
@@ -24,9 +24,10 @@ export default async function TodayPage({ searchParams }: PageProps<"/dashboard"
   const staffId = typeof params.staff === "string" ? params.staff : undefined;
 
   const db = getDb();
-  const [catalog, agenda] = await Promise.all([
+  const [catalog, agenda, attention] = await Promise.all([
     getCatalog(db, business.id),
     getDayAgenda(db, business, date, { resourceId: staffId && /^[0-9a-f-]{36}$/.test(staffId) ? staffId : undefined }),
+    countNeedsAttention(db, business.id, now),
   ]);
 
   const active = agenda.appointments.filter((a) => a.status !== "cancelled");
@@ -56,6 +57,17 @@ export default async function TodayPage({ searchParams }: PageProps<"/dashboard"
         }
       />
       <DateNav basePath="/dashboard" date={date} today={today} extraQuery={staffQuery} />
+      {attention > 0 && (
+        <Link
+          href="/dashboard/attention"
+          className="mb-4 flex items-center justify-between rounded-lg bg-amber-50 px-3 py-3 text-sm font-medium text-amber-900 ring-1 ring-amber-300"
+        >
+          <span>
+            ⚠ {attention} upcoming booking{attention === 1 ? " needs" : "s need"} attention
+          </span>
+          <span aria-hidden>›</span>
+        </Link>
+      )}
       {typeof params.created === "string" && (
         <div className="mb-4">
           <Alert tone="success">✓ Booking saved.</Alert>

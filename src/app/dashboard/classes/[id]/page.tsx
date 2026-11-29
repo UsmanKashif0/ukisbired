@@ -11,6 +11,7 @@ import { getClassRoster } from "@/lib/dashboard/queries";
 import { phoneDisplay, timeRange } from "@/lib/format";
 import { formatLocalDate } from "@/lib/time";
 import { AddMemberForm } from "./add-member-form";
+import { ClassAdmin } from "./class-admin";
 
 export default async function ClassPage({ params }: PageProps<"/dashboard/classes/[id]">) {
   const { business } = await requireAdmin();
@@ -79,9 +80,28 @@ export default async function ClassPage({ params }: PageProps<"/dashboard/classe
         </section>
 
         {cancelled.length > 0 && (
-          <p className="text-sm text-slate-500">
-            Cancelled: {cancelled.map((p) => p.name).join(", ")}
-          </p>
+          <section>
+            <h2 className="mb-2 text-sm font-semibold tracking-wide text-slate-500 uppercase">Cancelled ({cancelled.length})</h2>
+            <ul className="divide-y divide-slate-100 rounded-xl bg-white text-sm ring-1 ring-slate-200">
+              {cancelled.map((p) => (
+                <li key={p.bookingId} className="flex items-center justify-between px-3 py-2">
+                  <span>{p.name}</span>
+                  {p.phone && (
+                    <a href={`tel:${p.phone}`} className="text-teal-700 underline">
+                      {phoneDisplay(p.phone)}
+                    </a>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {!session.cancelled && !started && (
+          <Card>
+            <h2 className="mb-3 font-semibold">Manage class</h2>
+            <ClassAdmin id={session.id} capacity={session.capacity} seatsTaken={seatsTaken} />
+          </Card>
         )}
       </div>
     </>

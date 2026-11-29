@@ -12,13 +12,13 @@ import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { endSession, requireAdmin } from "@/lib/auth/current";
+import { runAction, type ActionResult } from "@/lib/actions";
+import { endSession } from "@/lib/auth/current";
 import {
   bookClassSeat,
   cancelBooking,
   createBooking,
   getAvailableSlots,
-  isBookingError,
   rescheduleBooking,
   updateBookingStatus,
 } from "@/lib/booking";
@@ -28,20 +28,9 @@ import { customers } from "@/lib/db/schema";
 import { findCustomerByPhone } from "@/lib/dashboard/queries";
 import { formatLocalTime } from "@/lib/time";
 
-export type ActionResult<T = null> = { ok: true; data: T } | { ok: false; error: string };
+export type { ActionResult };
 
-/** Runs an action with login check + friendly error handling. */
-async function run<T>(fn: (ctx: Awaited<ReturnType<typeof requireAdmin>>) => Promise<T>): Promise<ActionResult<T>> {
-  const ctx = await requireAdmin();
-  try {
-    return { ok: true, data: await fn(ctx) };
-  } catch (err) {
-    if (isBookingError(err)) return { ok: false, error: err.message };
-    if (err instanceof z.ZodError) return { ok: false, error: "Some of the details are missing or invalid" };
-    console.error("Dashboard action failed:", err);
-    return { ok: false, error: "Something went wrong. Please try again." };
-  }
-}
+const run = runAction;
 
 /** After a change, re-render all dashboard pages with fresh data. */
 const refreshDashboard = () => revalidatePath("/dashboard", "layout");

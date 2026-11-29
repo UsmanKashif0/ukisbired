@@ -58,6 +58,31 @@ Customers with 2 or more no-shows get a ⚠ warning. They are only flagged, neve
 the login cookie is `httpOnly` and lasts 30 days. Logging out ends the session straight away.
 After 10 wrong passwords in 15 minutes, that email is locked out for 15 minutes.
 
+## Settings (⚙ in the top bar)
+
+| Screen | What you can do |
+|---|---|
+| **Business details** | Name, phone, address, and online booking rules: minimum notice, how many days ahead people can book, and the gap between start times. |
+| **Staff & working hours** | Add staff, choose which services each person does, and set their weekly hours. Split shifts (e.g. 10–2 and 5–9) are supported, with a "Copy to all days" shortcut. Untick **Active** when someone leaves; their history is kept. |
+| **Services** | Add and edit services: length, price, and whether customers can book them online. Choose **Group class** for gym classes. |
+| **Time off & holidays** | Leave for one person, or the whole business closed (Eid, public holidays). It can be full days or a few hours. |
+| **Class timetable** | (When you have class services.) Add a class that repeats weekly. Weeks where the trainer is already busy are skipped and listed. To change a class's spots or cancel it, open the class from the Classes tab. |
+
+Staff and services are never deleted, only deactivated, so past bookings and reports stay correct.
+
+### "Needs attention": bookings affected by changes
+
+Suppose you change working hours, add time off, deactivate someone, or remove a service from someone.
+The app then re-checks **every upcoming booking**. Bookings that no longer fit are **not** moved or
+cancelled automatically, because a person should call the customer first. Instead they get a warning,
+e.g. "Dr. Ayesha Khan is on leave at this time (Sick). Please call the customer to reschedule". The
+Today screen shows a banner linking to the **Needs attention** list.
+
+- The warning **clears itself** once the problem is gone: the booking is moved, the time off is
+  removed, or the hours are restored.
+- **Cancelling a class** cancels its members' bookings (so they get no reminders) and lists them under
+  Needs attention. Tap **"✓ Customer told"** once you've told each one.
+
 ## How booking works (the booking engine)
 
 All booking logic lives in [`src/lib/booking/`](src/lib/booking/index.ts):

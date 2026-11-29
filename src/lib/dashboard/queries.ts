@@ -344,6 +344,7 @@ export async function getCatalog(db: DbOrTx, businessId: string) {
       kind: s.kind,
       durationMinutes: s.durationMinutes,
       pricePkr: s.pricePkr,
+      defaultCapacity: s.defaultCapacity,
       bookableOnline: s.bookableOnline,
       resourceIds: links.filter((l) => l.serviceId === s.id).map((l) => l.resourceId),
     })),
@@ -389,4 +390,45 @@ export async function getClassRoster(db: DbOrTx, businessId: string, classSessio
     isFull: active.length >= session.session.capacity,
     people: people.map((p) => ({ ...p, noShows: noShows.get(p.customerId) ?? 0 })),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Needs attention
+// ---------------------------------------------------------------------------
+
+/**
+ * Upcoming bookings with a warning: active ones that no longer fit (call the
+ * customer to reschedule), and class seats cancelled because the class was
+ * cancelled (tell the customer).
+ */
+export async function listNeedsAttention(db: DbOrTx, businessId: string, now = new Date()) {
+  return db
+    .select({
+      id: bookings.id,
+      status: bookings.status,
+      startsAt: bookings.startsAt,
+      needsAttention: bookings.needsAttention,
+      customerId: customers.id,
+      customerName: customers.name,
+      customerPhone: customers.phone,
+    })
+    .from(bookings)
+    .innerJoin(customers, eq(customers.id, bookings.customerId))
+    .where(
+      and(
+        eq(bookings.businessId, businessId),
+        sql`${bookings.needsAttention} IS NOT NULL`,
+        gte(bookings.endsAt, now),
+      ),
+    )
+    .orderBy(asc(bookings.startsAt))
+    .limit(200);
+}
+
+export async function countNeedsAttention(db: DbOrTx, businessId: string, now = new Date()) {
+  const [{ n }] = await db
+    .select({ n: count() })
+    .from(bookings)
+    .where(and(eq(bookings.businessId, businessId), sql`${bookings.needsAttention} IS NOT NULL`, gte(bookings.endsAt, now)));
+  return n;
 }

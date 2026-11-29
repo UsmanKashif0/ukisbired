@@ -233,7 +233,8 @@ export async function cancelBooking(db: Db, input: CancelInput): Promise<Booking
 
     const [updated] = await tx
       .update(bookings)
-      .set({ status: "cancelled", cancelledAt: now, cancelledBy: input.by, updatedAt: now })
+      // A cancelled booking no longer needs attention.
+      .set({ status: "cancelled", cancelledAt: now, cancelledBy: input.by, updatedAt: now, needsAttention: null })
       .where(eq(bookings.id, booking.id))
       .returning();
 
