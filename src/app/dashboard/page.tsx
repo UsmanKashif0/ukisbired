@@ -1,12 +1,11 @@
 /**
  * TODAY (day view): the receptionist's main screen.
- * Shows one day's appointments in time order, the day's classes (gyms),
+ * Shows one day's personal training sessions in time order,
  * and quick status buttons. ?date=YYYY-MM-DD shows another day,
  * ?staff=<id> filters to one staff member.
  */
 import Link from "next/link";
 import { BookingCard } from "@/components/booking-card";
-import { ClassCard } from "@/components/class-card";
 import { DateNav, parseDateParam } from "@/components/date-nav";
 import { Alert, EmptyState, LinkButton, PageTitle } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/current";
@@ -112,23 +111,9 @@ export default async function TodayPage({ searchParams }: PageProps<"/dashboard"
         </div>
       )}
 
-      {agenda.classes.length > 0 && (
-        <section className="mb-6">
-          <h2 className="mb-2 text-sm font-semibold tracking-wide text-slate-500 uppercase">Classes</h2>
-          <ul className="space-y-3">
-            {agenda.classes.map((c) => (
-              <ClassCard key={c.id} session={c} tz={tz} />
-            ))}
-          </ul>
-        </section>
-      )}
-
       <section>
-        {agenda.classes.length > 0 && (
-          <h2 className="mb-2 text-sm font-semibold tracking-wide text-slate-500 uppercase">Appointments</h2>
-        )}
         {agenda.appointments.length === 0 ? (
-          <EmptyState title="No appointments on this day">
+          <EmptyState title="No training sessions on this day">
             <Link href={`/dashboard/bookings/new?date=${date}`} className="font-medium text-teal-700 underline">
               Add a booking
             </Link>

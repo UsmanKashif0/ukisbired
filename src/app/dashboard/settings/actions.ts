@@ -11,7 +11,6 @@ import { runAction } from "@/lib/actions";
 import { getDb } from "@/lib/db/client";
 import { bookings } from "@/lib/db/schema";
 import { updateBusinessSettings } from "@/lib/settings/business";
-import { cancelClassSession, createClassSessions, updateClassCapacity } from "@/lib/settings/class-timetable";
 import { createPlan, updatePlan } from "@/lib/members/memberships";
 import { createService, updateService } from "@/lib/settings/services";
 import { createResource, setResourceServices, setWorkingHours, updateResource } from "@/lib/settings/staff";
@@ -79,15 +78,13 @@ const serviceSchema = z.object({
   name: z.string(),
   durationMinutes: z.coerce.number(),
   pricePkr: z.union([z.coerce.number(), z.null()]).optional(),
-  defaultCapacity: z.union([z.coerce.number(), z.null()]).optional(),
   bookableOnline: z.boolean(),
   active: z.boolean(),
 });
 
-export async function createServiceAction(input: z.input<typeof serviceSchema> & { kind: "appointment" | "class" }) {
+export async function createServiceAction(input: z.input<typeof serviceSchema>) {
   return runAction(async ({ business }) => {
-    const parsed = serviceSchema.extend({ kind: z.enum(["appointment", "class"]) }).parse(input);
-    const row = await createService(getDb(), business.id, parsed);
+    const row = await createService(getDb(), business.id, serviceSchema.parse(input));
     refresh();
     return { id: row.id };
   });
@@ -133,49 +130,6 @@ export async function addTimeOffAction(input: {
 export async function deleteTimeOffAction(id: string) {
   return runAction(async ({ business }) => {
     const result = await deleteTimeOff(getDb(), business.id, uuid.parse(id));
-    refresh();
-    return result;
-  });
-}
-
-// --- Classes ---------------------------------------------------------------
-
-export async function createClassesAction(input: {
-  serviceId: string;
-  resourceId: string;
-  date: string;
-  startTime: string;
-  capacity?: number | null;
-  repeatWeeks: number;
-}) {
-  return runAction(async ({ business }) => {
-    const parsed = z
-      .object({
-        serviceId: uuid,
-        resourceId: uuid,
-        date: z.string(),
-        startTime: z.string(),
-        capacity: z.union([z.coerce.number(), z.null()]).optional(),
-        repeatWeeks: z.coerce.number(),
-      })
-      .parse(input);
-    const result = await createClassSessions(getDb(), business.id, parsed);
-    refresh();
-    return result;
-  });
-}
-
-export async function updateCapacityAction(id: string, capacity: number) {
-  return runAction(async ({ business }) => {
-    const result = await updateClassCapacity(getDb(), business.id, uuid.parse(id), Number(capacity));
-    refresh();
-    return result;
-  });
-}
-
-export async function cancelClassAction(id: string) {
-  return runAction(async ({ business }) => {
-    const result = await cancelClassSession(getDb(), business.id, uuid.parse(id));
     refresh();
     return result;
   });

@@ -1,4 +1,4 @@
-/** SERVICES list + add a new service. */
+/** TRAINING SESSIONS: the kinds of personal training members can book (e.g. "Personal Training 60 min"). */
 import { asc, eq } from "drizzle-orm";
 import Link from "next/link";
 import { BackLink } from "@/components/back-link";
@@ -21,14 +21,14 @@ export default async function ServicesPage({ searchParams }: PageProps<"/dashboa
   return (
     <>
       <BackLink href="/dashboard/settings" label="Settings" />
-      <PageTitle title="Services" />
+      <PageTitle title="Training sessions" subtitle="The kinds of personal training session members can book." />
       {added && (
         <div className="mb-4">
-          <Alert tone="success">✓ Service added. Now tick it on each staff member who does it (Settings › Staff).</Alert>
+          <Alert tone="success">✓ Added. Now tick it on each trainer who does it (Settings › Trainers & hours).</Alert>
         </div>
       )}
       {list.length === 0 ? (
-        <EmptyState title="No services yet">Add your first service below.</EmptyState>
+        <EmptyState title="No training sessions yet">Add your first one below, e.g. Personal Training 60 min.</EmptyState>
       ) : (
         <ul className="mb-6 divide-y divide-slate-100 rounded-xl bg-white ring-1 ring-slate-200">
           {list.map((s) => {
@@ -44,9 +44,8 @@ export default async function ServicesPage({ searchParams }: PageProps<"/dashboa
                     <div className={`text-sm ${s.active && staffCount === 0 ? "text-amber-700" : "text-slate-500"}`}>
                       {s.durationMinutes} min
                       {s.pricePkr != null && ` · ${pkr(s.pricePkr)}`}
-                      {s.kind === "class" && ` · class of ${s.defaultCapacity}`}
                       {!s.bookableOnline && " · phone only"}
-                      {s.active && staffCount === 0 && " · no staff assigned yet"}
+                      {s.active && staffCount === 0 && " · no trainer assigned yet"}
                     </div>
                   </div>
                   <span aria-hidden className="text-slate-400">›</span>
@@ -57,7 +56,7 @@ export default async function ServicesPage({ searchParams }: PageProps<"/dashboa
         </ul>
       )}
       <Card>
-        <h2 className="mb-3 font-semibold">Add a service</h2>
+        <h2 className="mb-3 font-semibold">Add a training session</h2>
         <ServiceForm />
       </Card>
     </>

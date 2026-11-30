@@ -8,7 +8,6 @@ import type { DbOrTx } from "@/lib/db/client";
 import {
   bookingItems,
   businesses,
-  classSessions,
   resourceServices,
   resources,
   services,
@@ -73,9 +72,6 @@ export async function loadServiceRequests(
     const service = byId.get(item.serviceId);
     if (!service || !service.active) {
       throw new BookingError("SERVICE_NOT_AVAILABLE", "This service is not available");
-    }
-    if (service.kind === "class") {
-      throw new BookingError("INVALID_INPUT", `"${service.name}" is a class – pick a class session instead`);
     }
     if (opts.online && !service.bookableOnline) {
       throw new BookingError(
@@ -153,22 +149,7 @@ export async function loadResourceDays(
     .where(and(...itemConditions));
   for (const i of items) days.get(i.resourceId)?.busy.push(span(i.startsAt, i.endsAt));
 
-  // 3. Group classes the person teaches.
-  const classes = await db
-    .select({ resourceId: classSessions.resourceId, startsAt: classSessions.startsAt, endsAt: classSessions.endsAt })
-    .from(classSessions)
-    .where(
-      and(
-        eq(classSessions.businessId, business.id),
-        inArray(classSessions.resourceId, resourceIds),
-        eq(classSessions.cancelled, false),
-        lt(classSessions.startsAt, dayEnd),
-        gt(classSessions.endsAt, dayStart),
-      ),
-    );
-  for (const c of classes) days.get(c.resourceId)?.busy.push(span(c.startsAt, c.endsAt));
-
-  // 4. Time off: the person's own, plus whole-business closures (resource_id is NULL).
+  // 3. Time off: the person's own, plus whole-business closures (resource_id is NULL).
   const offs = await db
     .select({ resourceId: timeOff.resourceId, startsAt: timeOff.startsAt, endsAt: timeOff.endsAt })
     .from(timeOff)

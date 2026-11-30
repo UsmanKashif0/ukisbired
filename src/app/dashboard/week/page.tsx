@@ -69,26 +69,13 @@ export default async function WeekPage({ searchParams }: PageProps<"/dashboard/w
               </span>
               <span className="text-sm text-slate-500">
                 {day.appointments.length} booking{day.appointments.length === 1 ? "" : "s"}
-                {day.classes.length > 0 && ` · ${day.classes.length} class${day.classes.length === 1 ? "" : "es"}`} ›
+ ›
               </span>
             </Link>
-            {day.appointments.length + day.classes.length === 0 ? (
+            {day.appointments.length === 0 ? (
               <p className="px-4 py-3 text-sm text-slate-400">Nothing booked</p>
             ) : (
               <ul className="divide-y divide-slate-100">
-                {day.classes.map((c) => (
-                  <li key={c.id}>
-                    <Link href={`/dashboard/classes/${c.id}`} className="flex items-center gap-3 px-4 py-2 text-sm">
-                      <span className="w-16 shrink-0 font-medium whitespace-nowrap">{formatLocalTime(c.startsAt, tz)}</span>
-                      <span className="flex-1 truncate">
-                        {c.serviceName} <span className="text-slate-400">· {c.trainerName}</span>
-                      </span>
-                      <span className={c.isFull ? "font-semibold text-red-700" : "text-slate-500"}>
-                        {c.isFull ? "Full" : `${c.seatsTaken}/${c.capacity}`}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
                 {day.appointments.map((b) => (
                   <li key={b.id}>
                     <Link href={`/dashboard/bookings/${b.id}`} className="flex items-center gap-3 px-4 py-2 text-sm">

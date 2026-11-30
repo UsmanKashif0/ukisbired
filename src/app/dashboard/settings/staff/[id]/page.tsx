@@ -43,7 +43,7 @@ export default async function StaffPage({ params, searchParams }: PageProps<"/da
           <p className="mb-3 text-sm text-slate-500">What can customers book with {person.name}?</p>
           <StaffServicesForm
             id={person.id}
-            services={allServices.map((s) => ({ id: s.id, name: s.name, kind: s.kind, durationMinutes: s.durationMinutes }))}
+            services={allServices.map((s) => ({ id: s.id, name: s.name, durationMinutes: s.durationMinutes }))}
             selected={links.map((l) => l.serviceId)}
           />
         </Card>

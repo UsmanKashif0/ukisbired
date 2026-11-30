@@ -24,7 +24,6 @@ import {
   bookingItems,
   bookings,
   businesses,
-  classSessions,
   customers,
   messageLog,
   reminderRules,
@@ -104,8 +103,6 @@ interface DemoBusinessSpec {
     minutes: number;
     price: number;
     by: number[]; // indexes into resources
-    kind?: "appointment" | "class";
-    capacity?: number;
     online?: boolean;
   }[];
   /** How full each resource's day is, 0..1 */
@@ -140,17 +137,9 @@ const SPECS: DemoBusinessSpec[] = [
     ],
     services: [
       { name: "Personal Training (1-on-1)", minutes: 60, price: 2500, by: [0, 1] },
-      // Group classes: phone bookings only, so hidden from the public page
-      { name: "Yoga Class", minutes: 60, price: 800, by: [1], kind: "class", capacity: 20, online: false },
-      { name: "HIIT Class", minutes: 45, price: 800, by: [0], kind: "class", capacity: 15, online: false },
+      { name: "PT Assessment", minutes: 30, price: 1000, by: [0, 1] },
     ],
   },
-];
-
-/** Weekly class timetable for the demo gym: [service index, resource index, weekdays, start] */
-const GYM_TIMETABLE: [number, number, number[], string][] = [
-  [1, 1, [1, 3, 5], "07:00"], // Yoga Mon/Wed/Fri 7am with Coach Fatima
-  [2, 0, [2, 4, 6], "18:00"], // HIIT Tue/Thu/Sat 6pm with Coach Ali
 ];
 
 // ---------------------------------------------------------------------------
@@ -194,10 +183,8 @@ async function seedBusiness(db: Db, spec: DemoBusinessSpec) {
       spec.services.map((s, i) => ({
         businessId,
         name: s.name,
-        kind: s.kind ?? "appointment",
         durationMinutes: s.minutes,
         pricePkr: s.price,
-        defaultCapacity: s.capacity,
         bookableOnline: s.online ?? true,
         sortOrder: i,
       })),
@@ -224,7 +211,7 @@ async function seedBusiness(db: Db, spec: DemoBusinessSpec) {
     .returning();
   // A few customers who keep not showing up, so the "repeat no-show" flag has something to show.
   const repeatOffenders = new Set(customerRows.slice(0, 3).map((c) => c.id));
-  const regulars = customerRows.slice(0, 220); // the rest are new, only in gym classes
+  const regulars = customerRows.slice(0, 220); // the rest haven't booked training yet
 
   const today = localToday(TZ);
   const now = new Date();
@@ -236,7 +223,7 @@ async function seedBusiness(db: Db, spec: DemoBusinessSpec) {
   function addBooking(opts: {
     customerId: string;
     status: Status;
-    items: { serviceId: string; resourceId: string; startsAt: Date; endsAt: Date; classSessionId?: string }[];
+    items: { serviceId: string; resourceId: string; startsAt: Date; endsAt: Date }[];
     recoveredFromBookingId?: string;
     createdAt?: Date;
   }) {
@@ -272,72 +259,15 @@ async function seedBusiness(db: Db, spec: DemoBusinessSpec) {
         businessId,
         bookingId: id,
         ...item,
-        // Class seats never block time; cancelled appointments free their slot.
-        blocksTime: !item.classSessionId && !cancelled,
+        // Cancelled bookings free their slot.
+        blocksTime: !cancelled,
         active: !cancelled,
       });
     }
     return { id, cancelledAt };
   }
 
-  const appointmentServices = spec.services
-    .map((s, i) => ({ ...s, row: serviceRows[i] }))
-    .filter((s) => (s.kind ?? "appointment") === "appointment");
-
-  // --- Class sessions (gym only), generated from the weekly timetable ---
-  const sessionsByResourceDay = new Map<string, { start: number; end: number }[]>();
-  let madeFullClass = false;
-  {
-    for (let d = -PAST_DAYS; d <= FUTURE_DAYS; d++) {
-      const date = addDays(today, d);
-      for (const [si, ri, weekdays, start] of GYM_TIMETABLE) {
-        if (!weekdays.includes(weekdayOf(date))) continue;
-        const svc = spec.services[si];
-        const startMin = hhmmToMinute(start);
-        const startsAt = localToUtc(date, startMin, TZ);
-        const [session] = await db
-          .insert(classSessions)
-          .values({
-            businessId,
-            serviceId: serviceRows[si].id,
-            resourceId: resourceRows[ri].id,
-            startsAt,
-            endsAt: addMinutes(startsAt, svc.minutes),
-            capacity: svc.capacity!,
-          })
-          .returning();
-        const key = `${ri}:${date}`;
-        sessionsByResourceDay.set(key, [
-          ...(sessionsByResourceDay.get(key) ?? []),
-          { start: startMin, end: startMin + svc.minutes },
-        ]);
-
-        // Fill the class with a realistic number of people.
-        const isPast = startsAt < now;
-        // Make the FIRST upcoming Yoga class completely full, to show "closes when full".
-        const makeFull = !isPast && si === 1 && !madeFullClass;
-        if (makeFull) madeFullClass = true;
-        const seats = makeFull ? svc.capacity! : between(Math.floor(svc.capacity! * 0.3), svc.capacity! - 2);
-        const attendees = [...customerRows].sort(() => rand() - 0.5).slice(0, seats);
-        for (const c of attendees) {
-          addBooking({
-            customerId: c.id,
-            // (no random cancellations in the full class, or it wouldn't be full)
-            status: isPast ? pastStatus(repeatOffenders.has(c.id)) : makeFull ? "confirmed" : futureStatus(),
-            items: [
-              {
-                serviceId: serviceRows[si].id,
-                resourceId: resourceRows[ri].id,
-                startsAt,
-                endsAt: session.endsAt,
-                classSessionId: session.id,
-              },
-            ],
-          });
-        }
-      }
-    }
-  }
+  const appointmentServices = spec.services.map((s, i) => ({ ...s, row: serviceRows[i] }));
 
   // --- Appointments: walk through each resource's working day ---
   for (let d = -PAST_DAYS; d <= FUTURE_DAYS; d++) {
@@ -348,7 +278,6 @@ async function seedBusiness(db: Db, spec: DemoBusinessSpec) {
       const resourceId = resourceRows[ri].id;
       const canDo = appointmentServices.filter((s) => s.by.includes(ri));
       if (canDo.length === 0) return;
-      const busyWithClasses = sessionsByResourceDay.get(`${ri}:${date}`) ?? [];
 
       for (const [from, to] of res.hours[weekday] ?? []) {
         let cursor = hhmmToMinute(from);
@@ -357,9 +286,7 @@ async function seedBusiness(db: Db, spec: DemoBusinessSpec) {
         while (cursor < end) {
           const svc = pick(canDo);
           const total = svc.minutes;
-          const overlapsClass = busyWithClasses.some((c) => cursor < c.end && cursor + total > c.start);
-
-          if (cursor + total > end || overlapsClass || !chance(spec.fill)) {
+          if (cursor + total > end || !chance(spec.fill)) {
             cursor += 15; // leave this slot empty and move on
             continue;
           }

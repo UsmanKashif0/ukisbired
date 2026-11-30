@@ -10,13 +10,12 @@ interface Tab {
   exact?: boolean;
 }
 
-export function BottomNav({ showClasses }: { showClasses: boolean }) {
+export function BottomNav() {
   const pathname = usePathname();
   const tabs: Tab[] = [
     { href: "/dashboard", label: "Today", icon: "☀", exact: true },
     { href: "/dashboard/week", label: "Week", icon: "▦" },
     { href: "/dashboard/bookings/new", label: "New", icon: "+" },
-    ...(showClasses ? [{ href: "/dashboard/classes", label: "Classes", icon: "◎" }] : []),
     { href: "/dashboard/customers", label: "Customers", icon: "☺" },
   ];
 

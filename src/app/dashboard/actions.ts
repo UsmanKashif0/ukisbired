@@ -15,7 +15,6 @@ import { z } from "zod";
 import { runAction, type ActionResult } from "@/lib/actions";
 import { endSession } from "@/lib/auth/current";
 import {
-  bookClassSeat,
   cancelBooking,
   createBooking,
   getAvailableSlots,
@@ -138,22 +137,6 @@ export async function rescheduleAction(input: {
     });
     refreshDashboard();
     return null;
-  });
-}
-
-export async function bookClassSeatAction(input: { classSessionId: string; name: string; phone: string; source: "phone" | "walk_in" }) {
-  return run(async ({ business }) => {
-    const parsed = z
-      .object({ classSessionId: uuid, name: z.string(), phone: z.string(), source: z.enum(["phone", "walk_in"]) })
-      .parse(input);
-    const result = await bookClassSeat(getDb(), {
-      businessId: business.id,
-      classSessionId: parsed.classSessionId,
-      customer: { name: parsed.name, phone: parsed.phone },
-      source: parsed.source,
-    });
-    refreshDashboard();
-    return { seatsLeft: result.seatsLeft };
   });
 }
 

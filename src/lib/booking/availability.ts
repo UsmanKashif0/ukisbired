@@ -7,7 +7,7 @@
  * A slot is available only if EVERY service in the booking:
  *   1. fits completely inside one of its staff member's working-hours windows,
  *   2. doesn't overlap anything that staff member is already busy with
- *      (other bookings, group classes they teach, time off),
+ *      (other bookings, time off),
  *   3. respects the business's rules (minimum notice, how far ahead).
  *
  * Multi-service bookings (the engine supports them; the screens use one) run back-to-back:
@@ -28,7 +28,7 @@ export interface ResourceDay {
   resourceId: string;
   /** Working-hours windows for that day, already converted to UTC. */
   windows: Interval[];
-  /** Times the person is NOT free: bookings, classes they teach, time off. */
+  /** Times the person is NOT free: bookings and time off. */
   busy: Interval[];
 }
 

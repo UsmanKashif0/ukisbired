@@ -11,13 +11,12 @@
  * The check is re-run after every such change, so warnings also DISAPPEAR on
  * their own when the problem is fixed (e.g. the time off is deleted).
  */
-import { and, asc, eq, gt, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, gt, inArray } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";
 import {
   bookingItems,
   bookings,
   businesses,
-  classSessions,
   resourceServices,
   resources,
   services,
@@ -38,7 +37,7 @@ export async function recheckFutureBookings(db: DbOrTx, businessId: string, now 
   if (!business) return { flagged: 0, cleared: 0 };
   const tz = business.timezone;
 
-  // Upcoming, still-active appointment bookings (class seats are handled with the class).
+  // Upcoming, still-active bookings.
   const rows = await db
     .select({
       bookingId: bookings.id,
@@ -55,23 +54,18 @@ export async function recheckFutureBookings(db: DbOrTx, businessId: string, now 
         eq(bookings.businessId, businessId),
         inArray(bookings.status, ["booked", "confirmed"]),
         gt(bookings.endsAt, now),
-        isNull(bookingItems.classSessionId),
       ),
     )
     .orderBy(asc(bookingItems.startsAt));
   if (rows.length === 0) return { flagged: 0, cleared: 0 };
 
   // Load everything once, then check in memory.
-  const [resourceRows, serviceRows, links, hours, offs, classes] = await Promise.all([
+  const [resourceRows, serviceRows, links, hours, offs] = await Promise.all([
     db.select().from(resources).where(eq(resources.businessId, businessId)),
     db.select().from(services).where(eq(services.businessId, businessId)),
     db.select().from(resourceServices).where(eq(resourceServices.businessId, businessId)),
     db.select().from(workingHours).where(eq(workingHours.businessId, businessId)),
     db.select().from(timeOff).where(and(eq(timeOff.businessId, businessId), gt(timeOff.endsAt, now))),
-    db
-      .select()
-      .from(classSessions)
-      .where(and(eq(classSessions.businessId, businessId), eq(classSessions.cancelled, false), gt(classSessions.endsAt, now))),
   ]);
   const resourceById = new Map(resourceRows.map((r) => [r.id, r]));
   const serviceName = new Map(serviceRows.map((s) => [s.id, s.name]));
@@ -110,9 +104,6 @@ export async function recheckFutureBookings(db: DbOrTx, businessId: string, now 
       if (!overlaps(row.startsAt, row.endsAt, off.startsAt, off.endsAt)) continue;
       if (off.resourceId === null) add(`The business is closed at this time${off.reason ? ` (${off.reason})` : ""}`);
       else if (off.resourceId === row.resourceId) add(`${name} is on leave at this time${off.reason ? ` (${off.reason})` : ""}`);
-    }
-    if (classes.some((c) => c.resourceId === row.resourceId && overlaps(row.startsAt, row.endsAt, c.startsAt, c.endsAt))) {
-      add(`${name} is teaching a class at this time`);
     }
   }
 

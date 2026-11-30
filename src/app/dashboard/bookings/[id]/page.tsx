@@ -25,8 +25,7 @@ export default async function BookingPage({ params }: PageProps<"/dashboard/book
   const { booking, customer, items, noShows } = detail;
   const tz = business.timezone;
   const now = new Date();
-  const isClass = items.some((i) => i.classSessionId);
-  const canChange = !isClass && (booking.status === "booked" || booking.status === "confirmed");
+  const canChange = booking.status === "booked" || booking.status === "confirmed";
   const canMarkVisit = now.getTime() >= booking.startsAt.getTime() - STATUS_EARLY_LIMIT_MINUTES * 60_000;
 
   // Prepare the "change booking" picker with the booking's current choices.
@@ -108,11 +107,6 @@ export default async function BookingPage({ params }: PageProps<"/dashboard/book
                 <div>
                   <div className="font-medium">{item.serviceName}</div>
                   <div className="text-sm text-slate-500">with {item.resourceName}</div>
-                  {item.classSessionId && (
-                    <Link href={`/dashboard/classes/${item.classSessionId}`} className="text-sm text-teal-700 underline">
-                      View class
-                    </Link>
-                  )}
                 </div>
                 <div className="text-sm whitespace-nowrap text-slate-600">{timeRange(item.startsAt, item.endsAt, tz)}</div>
               </li>

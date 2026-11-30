@@ -16,17 +16,15 @@ export default async function EditServicePage({ params }: PageProps<"/dashboard/
 
   return (
     <>
-      <BackLink href="/dashboard/settings/services" label="Services" />
-      <PageTitle title={s.name} subtitle={s.kind === "class" ? "Group class" : "One customer at a time"} />
+      <BackLink href="/dashboard/settings/services" label="Training sessions" />
+      <PageTitle title={s.name} subtitle="Personal training – one member at a time" />
       <Card>
         <ServiceForm
           id={s.id}
           initial={{
             name: s.name,
-            kind: s.kind,
             durationMinutes: s.durationMinutes,
             pricePkr: s.pricePkr?.toString() ?? "",
-            defaultCapacity: s.defaultCapacity?.toString() ?? "",
             bookableOnline: s.bookableOnline,
             active: s.active,
           }}

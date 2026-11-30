@@ -7,13 +7,11 @@ import type { DbOrTx } from "@/lib/db/client";
 import {
   bookingItems,
   bookings,
-  classSessions,
   customers,
   resourceServices,
   resources,
   services,
 } from "@/lib/db/schema";
-import { listClassSessions, type ClassSessionSummary } from "@/lib/booking/classes";
 import type { BookingStatus } from "@/lib/booking/bookings";
 import { normalizePkPhone } from "@/lib/phone";
 import { addDays, startOfLocalDay, toLocalParts, type LocalDate } from "@/lib/time";
@@ -59,10 +57,7 @@ export async function noShowCounts(db: DbOrTx, businessId: string, customerIds: 
   return map;
 }
 
-/**
- * Appointment bookings in [from, to). Class seats are NOT listed one by one
- * (a class can have 20 people); classes are returned separately as sessions.
- */
+/** Personal training bookings in [from, to). */
 async function appointmentsBetween(
   db: DbOrTx,
   businessId: string,
@@ -74,8 +69,6 @@ async function appointmentsBetween(
     eq(bookings.businessId, businessId),
     gte(bookings.startsAt, from),
     lt(bookings.startsAt, to),
-    // only bookings that are NOT class seats
-    sql`NOT EXISTS (SELECT 1 FROM ${bookingItems} bi WHERE bi.booking_id = ${bookings.id} AND bi.class_session_id IS NOT NULL)`,
   ];
   if (!opts.includeCancelled) conditions.push(sql`${bookings.status} <> 'cancelled'`);
   if (opts.resourceId) {
@@ -131,10 +124,9 @@ async function appointmentsBetween(
 export interface DayAgenda {
   date: LocalDate;
   appointments: AgendaBooking[];
-  classes: ClassSessionSummary[];
 }
 
-/** One local day: appointments + class sessions. */
+/** One local day's personal training bookings. */
 export async function getDayAgenda(
   db: DbOrTx,
   business: BusinessRef,
@@ -143,14 +135,11 @@ export async function getDayAgenda(
 ): Promise<DayAgenda> {
   const from = startOfLocalDay(date, business.timezone);
   const to = startOfLocalDay(addDays(date, 1), business.timezone);
-  const [appointments, classes] = await Promise.all([
-    appointmentsBetween(db, business.id, from, to, {
-      includeCancelled: opts.includeCancelled ?? true,
-      resourceId: opts.resourceId,
-    }),
-    listClassSessions(db, business.id, from, to),
-  ]);
-  return { date, appointments, classes };
+  const appointments = await appointmentsBetween(db, business.id, from, to, {
+    includeCancelled: opts.includeCancelled ?? true,
+    resourceId: opts.resourceId,
+  });
+  return { date, appointments };
 }
 
 /** Seven days starting at `startDate`, grouped by local date. */
@@ -162,18 +151,10 @@ export async function getWeekAgenda(
 ): Promise<DayAgenda[]> {
   const from = startOfLocalDay(startDate, business.timezone);
   const to = startOfLocalDay(addDays(startDate, 7), business.timezone);
-  const [appointments, classes] = await Promise.all([
-    appointmentsBetween(db, business.id, from, to, { includeCancelled: false, resourceId: opts.resourceId }),
-    listClassSessions(db, business.id, from, to),
-  ]);
-  const days: DayAgenda[] = Array.from({ length: 7 }, (_, i) => ({
-    date: addDays(startDate, i),
-    appointments: [],
-    classes: [],
-  }));
+  const appointments = await appointmentsBetween(db, business.id, from, to, { includeCancelled: false, resourceId: opts.resourceId });
+  const days: DayAgenda[] = Array.from({ length: 7 }, (_, i) => ({ date: addDays(startDate, i), appointments: [] }));
   const byDate = new Map(days.map((d) => [d.date, d]));
   for (const a of appointments) byDate.get(toLocalParts(a.startsAt, business.timezone).date)?.appointments.push(a);
-  for (const c of classes) byDate.get(toLocalParts(c.startsAt, business.timezone).date)?.classes.push(c);
   return days;
 }
 
@@ -193,7 +174,6 @@ export async function getBookingDetail(db: DbOrTx, businessId: string, bookingId
       serviceName: services.name,
       resourceId: bookingItems.resourceId,
       resourceName: resources.name,
-      classSessionId: bookingItems.classSessionId,
       startsAt: bookingItems.startsAt,
       endsAt: bookingItems.endsAt,
     })
@@ -341,10 +321,8 @@ export async function getCatalog(db: DbOrTx, businessId: string) {
     services: serviceRows.map((s) => ({
       id: s.id,
       name: s.name,
-      kind: s.kind,
       durationMinutes: s.durationMinutes,
       pricePkr: s.pricePkr,
-      defaultCapacity: s.defaultCapacity,
       bookableOnline: s.bookableOnline,
       resourceIds: links.filter((l) => l.serviceId === s.id).map((l) => l.resourceId),
     })),
@@ -353,53 +331,13 @@ export async function getCatalog(db: DbOrTx, businessId: string) {
 }
 export type Catalog = Awaited<ReturnType<typeof getCatalog>>;
 
-/** People booked into one class session (for the class page). */
-export async function getClassRoster(db: DbOrTx, businessId: string, classSessionId: string) {
-  const [session] = await db
-    .select({
-      session: classSessions,
-      serviceName: services.name,
-      trainerName: resources.name,
-    })
-    .from(classSessions)
-    .innerJoin(services, eq(services.id, classSessions.serviceId))
-    .innerJoin(resources, eq(resources.id, classSessions.resourceId))
-    .where(and(eq(classSessions.businessId, businessId), eq(classSessions.id, classSessionId)));
-  if (!session) return null;
-
-  const people = await db
-    .select({
-      bookingId: bookings.id,
-      status: bookings.status,
-      customerId: customers.id,
-      name: customers.name,
-      phone: customers.phone,
-      active: bookingItems.active,
-    })
-    .from(bookingItems)
-    .innerJoin(bookings, eq(bookings.id, bookingItems.bookingId))
-    .innerJoin(customers, eq(customers.id, bookings.customerId))
-    .where(eq(bookingItems.classSessionId, classSessionId))
-    .orderBy(asc(customers.name));
-  const noShows = await noShowCounts(db, businessId, people.map((p) => p.customerId));
-  const active = people.filter((p) => p.active);
-
-  return {
-    ...session,
-    seatsTaken: active.length,
-    isFull: active.length >= session.session.capacity,
-    people: people.map((p) => ({ ...p, noShows: noShows.get(p.customerId) ?? 0 })),
-  };
-}
-
 // ---------------------------------------------------------------------------
 // Needs attention
 // ---------------------------------------------------------------------------
 
 /**
- * Upcoming bookings with a warning: active ones that no longer fit (call the
- * customer to reschedule), and class seats cancelled because the class was
- * cancelled (tell the customer).
+ * Upcoming bookings with a warning: ones that no longer fit after a change
+ * to hours, staff or time off (call the member to reschedule).
  */
 export async function listNeedsAttention(db: DbOrTx, businessId: string, now = new Date()) {
   return db

@@ -17,20 +17,18 @@ export default async function SettingsPage() {
     listUpcomingTimeOff(db, business.id),
     listPlans(db, business.id, { activeOnly: true }),
   ]);
-  const hasClasses = true; // gyms always have a class timetable
 
   const items = [
     { href: "/dashboard/settings/business", title: "Business details", text: "Name, phone, address and online booking rules" },
     { href: "/dashboard/settings/plans", title: "Membership plans", text: plans.length ? plans.map((p) => p.name).join(", ") : "No plans yet" },
-    { href: "/dashboard/settings/staff", title: "Staff & working hours", text: `${catalog.resources.length} active staff` },
-    { href: "/dashboard/settings/services", title: "Services", text: `${catalog.services.length} active services` },
+    { href: "/dashboard/settings/staff", title: "Trainers & hours", text: `${catalog.resources.length} active trainer${catalog.resources.length === 1 ? "" : "s"}` },
+    { href: "/dashboard/settings/services", title: "Training sessions", text: `${catalog.services.length} kind${catalog.services.length === 1 ? "" : "s"} of personal training` },
     {
       href: "/dashboard/settings/messages",
       title: "Messages & reminders",
       text: business.messagingMode === "automated" ? "Automatic sending" : "Click-to-send on WhatsApp",
     },
     { href: "/dashboard/settings/time-off", title: "Time off & holidays", text: offs.length ? `${offs.length} upcoming` : "Leave, Eid, public holidays" },
-    ...(hasClasses ? [{ href: "/dashboard/settings/classes", title: "Class timetable", text: "Add weekly classes" }] : []),
   ];
 
   return (

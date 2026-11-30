@@ -54,10 +54,6 @@ export const businessType = pgEnum("business_type", ["clinic", "salon", "gym"]);
  *  automated     = the server sends through a provider (WhatsApp API / SMS). */
 export const messagingMode = pgEnum("messaging_mode", ["click_to_send", "automated"]);
 
-/** appointment = one customer at a time (doctor visit, haircut, 1-on-1 training).
- *  class       = a group session with a capacity (gym class). */
-export const serviceKind = pgEnum("service_kind", ["appointment", "class"]);
-
 export const bookingStatus = pgEnum("booking_status", [
   "booked", // created, customer hasn't confirmed yet
   "confirmed", // customer tapped "Confirm"
@@ -157,7 +153,8 @@ export const resources = pgTable(
 );
 
 // ---------------------------------------------------------------------------
-// services: what can be booked – "Consultation 15 min", "Facial 60 min", "Yoga class"
+// services: the kinds of personal training session that can be booked,
+// e.g. "Personal Training 60 min" (one member with one trainer at a time).
 // ---------------------------------------------------------------------------
 export const services = pgTable(
   "services",
@@ -165,13 +162,10 @@ export const services = pgTable(
     id: id(),
     businessId: businessId(),
     name: text("name").notNull(),
-    kind: serviceKind("kind").notNull().default("appointment"),
     durationMinutes: integer("duration_minutes").notNull(),
     /** Shown only for information; there are no online payments in the MVP. */
     pricePkr: integer("price_pkr"),
-    /** Default capacity for new class sessions (classes only). */
-    defaultCapacity: integer("default_capacity"),
-    /** false = phone/walk-in only (e.g. gym classes). Hidden on the public page. */
+    /** false = staff book it (phone/walk-in only). Hidden on the public page. */
     bookableOnline: boolean("bookable_online").notNull().default(true),
     active: boolean("active").notNull().default(true),
     sortOrder: integer("sort_order").notNull().default(0),
@@ -180,10 +174,6 @@ export const services = pgTable(
   (t) => [
     index("services_business_idx").on(t.businessId),
     check("services_duration_positive", sql`${t.durationMinutes} > 0`),
-    check(
-      "services_class_capacity",
-      sql`${t.kind} <> 'class' OR (${t.defaultCapacity} IS NOT NULL AND ${t.defaultCapacity} > 0)`,
-    ),
   ],
 );
 
@@ -246,34 +236,6 @@ export const timeOff = pgTable(
   (t) => [
     index("time_off_business_idx").on(t.businessId, t.startsAt),
     check("time_off_range", sql`${t.startsAt} < ${t.endsAt}`),
-  ],
-);
-
-// ---------------------------------------------------------------------------
-// class_sessions: one occurrence of a group class, e.g. "Yoga, Mon 7:00, 20 spots"
-// ---------------------------------------------------------------------------
-export const classSessions = pgTable(
-  "class_sessions",
-  {
-    id: id(),
-    businessId: businessId(),
-    serviceId: uuid("service_id")
-      .notNull()
-      .references(() => services.id, { onDelete: "cascade" }),
-    /** The trainer running the class. Their time is blocked for 1-on-1 bookings. */
-    resourceId: uuid("resource_id")
-      .notNull()
-      .references(() => resources.id, { onDelete: "cascade" }),
-    startsAt: ts("starts_at").notNull(),
-    endsAt: ts("ends_at").notNull(),
-    capacity: integer("capacity").notNull(),
-    cancelled: boolean("cancelled").notNull().default(false),
-    createdAt: createdAt(),
-  },
-  (t) => [
-    index("class_sessions_business_idx").on(t.businessId, t.startsAt),
-    check("class_sessions_range", sql`${t.startsAt} < ${t.endsAt}`),
-    check("class_sessions_capacity", sql`${t.capacity} > 0`),
   ],
 );
 
@@ -345,7 +307,6 @@ export const bookings = pgTable(
 //   booking is active; a database rule (see 0001_constraints.sql) makes it
 //   IMPOSSIBLE for two blocking items of the same resource to overlap.
 //   That rule is our protection against double booking.
-// - Class item: points to a class_session; does NOT block (many people share it).
 // ---------------------------------------------------------------------------
 export const bookingItems = pgTable(
   "booking_items",
@@ -361,26 +322,17 @@ export const bookingItems = pgTable(
     resourceId: uuid("resource_id")
       .notNull()
       .references(() => resources.id),
-    classSessionId: uuid("class_session_id").references(() => classSessions.id, {
-      onDelete: "cascade",
-    }),
     startsAt: ts("starts_at").notNull(),
     endsAt: ts("ends_at").notNull(),
     /** true = this item occupies the resource's time (appointments of active bookings). */
     blocksTime: boolean("blocks_time").notNull().default(true),
-    /** false once the booking is cancelled (frees a class seat / the time slot). */
+    /** false once the booking is cancelled (frees the time slot). */
     active: boolean("active").notNull().default(true),
   },
   (t) => [
     index("booking_items_booking_idx").on(t.bookingId),
     index("booking_items_resource_idx").on(t.resourceId, t.startsAt),
-    index("booking_items_class_idx").on(t.classSessionId),
     check("booking_items_range", sql`${t.startsAt} < ${t.endsAt}`),
-    // Class items never block time; appointment items may.
-    check(
-      "booking_items_class_no_block",
-      sql`${t.classSessionId} IS NULL OR ${t.blocksTime} = false`,
-    ),
   ],
 );
 

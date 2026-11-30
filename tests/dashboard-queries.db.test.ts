@@ -1,8 +1,8 @@
 /** The dashboard's read queries: day agenda, no-show counts, customer search, isolation. */
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { bookClassSeat, cancelBooking, createBooking, updateBookingStatus } from "@/lib/booking";
-import { classSessions, resourceServices, resources, services, workingHours } from "@/lib/db/schema";
+import { cancelBooking, createBooking, updateBookingStatus } from "@/lib/booking";
+import { resourceServices, resources, services, workingHours } from "@/lib/db/schema";
 import {
   findCustomerByPhone,
   getCustomerProfile,
@@ -26,7 +26,6 @@ const pkt = (hhmm: string) => {
 let biz: Awaited<ReturnType<typeof makeBusiness>>;
 let trainer: { id: string };
 let pt: { id: string };
-let session: { id: string };
 
 beforeEach(async () => {
   await resetDb();
@@ -35,14 +34,6 @@ beforeEach(async () => {
   await testDb.insert(workingHours).values({ businessId: biz.id, resourceId: trainer.id, weekday: 2, startMinute: 420, endMinute: 1320 });
   [pt] = await testDb.insert(services).values({ businessId: biz.id, name: "PT", durationMinutes: 60 }).returning();
   await testDb.insert(resourceServices).values({ businessId: biz.id, resourceId: trainer.id, serviceId: pt.id });
-  const [yoga] = await testDb
-    .insert(services)
-    .values({ businessId: biz.id, name: "Yoga", kind: "class", durationMinutes: 60, defaultCapacity: 10, bookableOnline: false })
-    .returning();
-  [session] = await testDb
-    .insert(classSessions)
-    .values({ businessId: biz.id, serviceId: yoga.id, resourceId: trainer.id, startsAt: pkt("18:00"), endsAt: pkt("19:00"), capacity: 10 })
-    .returning();
 });
 
 const bookPt = (at: string, phone: string, name = "Member") =>
@@ -56,17 +47,12 @@ const bookPt = (at: string, phone: string, name = "Member") =>
   });
 
 describe("getDayAgenda", () => {
-  it("lists appointments in time order and classes separately (seats are not listed one by one)", async () => {
+  it("lists training sessions in time order", async () => {
     await bookPt("11:00", "0300-1000002", "Second");
     await bookPt("09:00", "0300-1000001", "First");
-    for (const p of ["0300-2000001", "0300-2000002", "0300-2000003"]) {
-      await bookClassSeat(testDb, { businessId: biz.id, classSessionId: session.id, customer: { name: "Yogi", phone: p }, source: "phone", now: NOW });
-    }
     const agenda = await getDayAgenda(testDb, biz, DAY);
     expect(agenda.appointments.map((a) => a.customer.name)).toEqual(["First", "Second"]);
     expect(agenda.appointments[0].items[0]).toMatchObject({ serviceName: "PT", resourceName: "Coach" });
-    expect(agenda.classes).toHaveLength(1);
-    expect(agenda.classes[0]).toMatchObject({ seatsTaken: 3, seatsLeft: 7, isFull: false });
   });
 
   it("shows how many no-shows each customer has", async () => {

@@ -19,12 +19,11 @@ The full definitions are in [`src/lib/db/schema.ts`](../src/lib/db/schema.ts), w
 | `businesses` | One row per client. Its booking-link name (`slug`), type (always gym), time zone, minimum booking notice, how far ahead people can book, and messaging mode. |
 | `admin_users` | The **one** login for each business. Passwords are stored only as a scrypt hash, never as the password itself. |
 | `admin_sessions` | Who is logged in. Only a hash of each login cookie is stored. |
-| `resources` | Trainers: who teaches classes and personal training sessions. |
-| `services` | What can be booked, with a duration and price. `kind = class` means a group class with a capacity. `bookable_online = false` hides it from the public page (gym classes are phone-only). |
+| `resources` | Trainers who run personal training sessions. |
+| `services` | The kinds of personal training that can be booked, with a duration and price. `bookable_online = false` hides it from the public page (staff book it). |
 | `resource_services` | Which resource does which service. |
 | `working_hours` | Weekly hours per resource. Several rows on one day = a split shift. |
 | `time_off` | Leave and holidays. No resource set = the whole business is closed. |
-| `class_sessions` | One occurrence of a class (e.g. Yoga, Mon 7:00, 20 spots). A class closes automatically when every seat is taken. |
 | `customers` | Name and phone (always `+923XXXXXXXXX`). It also records whether they replied STOP, and whether the owner deleted their data. **No medical or other notes.** |
 | `bookings` | One visit by one customer, with its status (booked → confirmed → arrived → completed, or no-show / cancelled). All of a customer's bookings together are their history. |
 | `booking_items` | The actual time blocks inside a booking. A booking normally has one item. The engine also supports several back-to-back items in one booking. |
@@ -34,6 +33,10 @@ The full definitions are in [`src/lib/db/schema.ts`](../src/lib/db/schema.ts), w
 | `message_log` | Every message actually sent or attempted: who, what, when, and the result. |
 | `action_tokens` | The secret codes inside customer links. Only a hash is stored. Each code works for one booking and expires when the appointment starts. |
 | `rate_limits` | Counters that stop spam bookings. |
+| `membership_plans` | What the gym sells, e.g. Monthly (1 month), 3 Months, Yearly, each with a price. Switched off, never deleted. |
+| `memberships` | One paid-for period for one member (start and end dates, inclusive, Pakistan dates). The plan name and price are copied at sale, so later price changes never rewrite history. "Expired" isn't stored: it simply means the end date has passed. |
+| `payments` | Money a member paid, recorded by staff: amount, method (cash / bank / JazzCash / Easypaisa / other), date, note, and the membership it pays for. Receipt numbers count up per gym. Mistakes are voided, never deleted. |
+| `check_ins` | One row per member per day they came in, with their membership and fee status at that moment. |
 
 ## Rules the database enforces itself
 

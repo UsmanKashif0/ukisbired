@@ -1,7 +1,6 @@
 /**
  * NEEDS ATTENTION: upcoming bookings affected by a settings change
- * (call the customer and reschedule or cancel), and members of cancelled
- * classes who still need to be told.
+ * (call the member and reschedule or cancel).
  */
 import Link from "next/link";
 import { StatusBadge } from "@/components/status-badge";

@@ -40,10 +40,9 @@ beforeEach(async () => {
   biz = await makeBusiness("clinic");
   doctor = await createResource(testDb, biz.id, { name: "Dr. Online" });
   const retired = await createResource(testDb, biz.id, { name: "Dr. Retired" });
-  consult = await createService(testDb, biz.id, { name: "Consultation", kind: "appointment", durationMinutes: 30, bookableOnline: true, active: true });
-  phoneOnly = await createService(testDb, biz.id, { name: "Procedure", kind: "appointment", durationMinutes: 30, bookableOnline: false, active: true });
-  const onlyRetired = await createService(testDb, biz.id, { name: "Old Service", kind: "appointment", durationMinutes: 30, bookableOnline: true, active: true });
-  await createService(testDb, biz.id, { name: "Yoga", kind: "class", durationMinutes: 60, defaultCapacity: 10, bookableOnline: false, active: true });
+  consult = await createService(testDb, biz.id, { name: "Consultation", durationMinutes: 30, bookableOnline: true, active: true });
+  phoneOnly = await createService(testDb, biz.id, { name: "Procedure", durationMinutes: 30, bookableOnline: false, active: true });
+  const onlyRetired = await createService(testDb, biz.id, { name: "Old Service", durationMinutes: 30, bookableOnline: true, active: true });
   await setResourceServices(testDb, biz.id, doctor.id, [consult.id, phoneOnly.id]);
   await setResourceServices(testDb, biz.id, retired.id, [onlyRetired.id]);
   await updateResource(testDb, biz.id, retired.id, { name: "Dr. Retired", active: false });
@@ -86,11 +85,10 @@ describe("what customers can see", () => {
     expect(await findBusinessBySlug(testDb, "UPPER")).toBeNull();
   });
 
-  it("lists only online appointment services that an active staff member does", async () => {
+  it("lists only online services that an active trainer does", async () => {
     const catalog = await getPublicCatalog(testDb, biz.id);
-    expect(catalog.services.map((s) => s.name)).toEqual(["Consultation"]); // not phone-only, not the class, not "Old Service"
+    expect(catalog.services.map((s) => s.name)).toEqual(["Consultation"]); // not phone-only, not "Old Service"
     expect(catalog.resources.map((r) => r.name)).toEqual(["Dr. Online"]); // the retired doctor is hidden
-    expect(catalog.hasPhoneOnlyClasses).toBe(true);
   });
 
   it("only offers times after the minimum notice (online rules)", async () => {

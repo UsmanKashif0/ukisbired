@@ -42,7 +42,7 @@ export async function findBusinessBySlug(db: DbOrTx, slug: string): Promise<Publ
 
 /** What a customer may book online, and with whom. */
 export async function getPublicCatalog(db: DbOrTx, businessId: string) {
-  const [serviceRows, resourceRows, links, phoneOnlyClasses] = await Promise.all([
+  const [serviceRows, resourceRows, links] = await Promise.all([
     db
       .select()
       .from(services)
@@ -51,7 +51,6 @@ export async function getPublicCatalog(db: DbOrTx, businessId: string) {
           eq(services.businessId, businessId),
           eq(services.active, true),
           eq(services.bookableOnline, true),
-          eq(services.kind, "appointment"),
         ),
       )
       .orderBy(asc(services.sortOrder), asc(services.name)),
@@ -61,20 +60,14 @@ export async function getPublicCatalog(db: DbOrTx, businessId: string) {
       .where(and(eq(resources.businessId, businessId), eq(resources.active, true)))
       .orderBy(asc(resources.sortOrder), asc(resources.name)),
     db.select().from(resourceServices).where(eq(resourceServices.businessId, businessId)),
-    db
-      .select({ n: count() })
-      .from(services)
-      .where(and(eq(services.businessId, businessId), eq(services.active, true), eq(services.kind, "class"))),
   ]);
   const activeIds = new Set(resourceRows.map((r) => r.id));
   const list = serviceRows
     .map((s) => ({
       id: s.id,
       name: s.name,
-      kind: s.kind,
       durationMinutes: s.durationMinutes,
       pricePkr: s.pricePkr,
-      defaultCapacity: s.defaultCapacity,
       bookableOnline: true,
       resourceIds: links.filter((l) => l.serviceId === s.id && activeIds.has(l.resourceId)).map((l) => l.resourceId),
     }))
@@ -83,7 +76,6 @@ export async function getPublicCatalog(db: DbOrTx, businessId: string) {
   return {
     services: list,
     resources: resourceRows.filter((r) => usedStaff.has(r.id)),
-    hasPhoneOnlyClasses: phoneOnlyClasses[0].n > 0,
   };
 }
 

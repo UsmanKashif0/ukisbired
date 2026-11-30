@@ -5,8 +5,8 @@
  */
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { BookingError, bookClassSeat, createBooking, getAvailableSlots } from "@/lib/booking";
-import { bookings, classSessions, customers, scheduledMessages } from "@/lib/db/schema";
+import { BookingError, createBooking, getAvailableSlots } from "@/lib/booking";
+import { bookings, customers, scheduledMessages } from "@/lib/db/schema";
 import { createActionToken, findBookingByToken } from "@/lib/security/action-tokens";
 import {
   BAD_LINK_LIMIT,
@@ -44,8 +44,8 @@ beforeEach(async () => {
   biz = await makeBusiness("clinic");
   drA = await createResource(testDb, biz.id, { name: "Dr. A" });
   drB = await createResource(testDb, biz.id, { name: "Dr. B" });
-  consult = await createService(testDb, biz.id, { name: "Consultation", kind: "appointment", durationMinutes: 30, bookableOnline: true, active: true });
-  checkup = await createService(testDb, biz.id, { name: "Check-up", kind: "appointment", durationMinutes: 30, bookableOnline: true, active: true });
+  consult = await createService(testDb, biz.id, { name: "Consultation", durationMinutes: 30, bookableOnline: true, active: true });
+  checkup = await createService(testDb, biz.id, { name: "Check-up", durationMinutes: 30, bookableOnline: true, active: true });
   for (const dr of [drA, drB]) {
     await setResourceServices(testDb, biz.id, dr.id, [consult.id, checkup.id]);
     await setWorkingHours(testDb, biz.id, dr.id, [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, start: "08:00", end: "20:00" })));
@@ -80,7 +80,7 @@ describe("viewing a link", () => {
     const { token } = await bookWithLink();
     const view = await getLinkView(testDb, token, IP, NOW);
     expect(view).toMatchObject({ status: "booked", canConfirm: true, canCancel: true, canReschedule: true });
-    expect(view.items).toEqual([expect.objectContaining({ serviceName: "Consultation", resourceName: "Dr. A", isClass: false })]);
+    expect(view.items).toEqual([expect.objectContaining({ serviceName: "Consultation", resourceName: "Dr. A" })]);
     expect(view.customer.name).toBe("Ayesha Malik");
   });
 
@@ -179,20 +179,6 @@ describe("reschedule", () => {
     );
   });
 
-  it("class bookings can be cancelled but not rescheduled", async () => {
-    const yoga = await createService(testDb, biz.id, { name: "Yoga", kind: "class", durationMinutes: 60, defaultCapacity: 5, bookableOnline: false, active: true });
-    const [session] = await testDb
-      .insert(classSessions)
-      .values({ businessId: biz.id, serviceId: yoga.id, resourceId: drA.id, startsAt: pkt("2026-12-03", "07:00"), endsAt: pkt("2026-12-03", "08:00"), capacity: 5 })
-      .returning();
-    const seat = await bookClassSeat(testDb, { businessId: biz.id, classSessionId: session.id, customer: { name: "Yogi", phone: "0300-5555555" }, source: "phone", now: NOW });
-    const token = await createActionToken(testDb, seat.booking);
-    expect(await getLinkView(testDb, token, IP, NOW)).toMatchObject({ canCancel: true, canReschedule: false });
-    await expectCode(
-      rescheduleViaLink(testDb, token, IP, { items: [{ serviceId: yoga.id }], startsAt: pkt("2026-12-04", "07:00") }, NOW),
-      "INVALID_INPUT",
-    );
-  });
 });
 
 // ===========================================================================

@@ -3,7 +3,6 @@
  * NEW BOOKING form – designed to take under 30 seconds:
  *   phone (name fills in for returning customers) -> service -> time -> Save.
  */
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { createBookingAction, getSlotsAction, lookupCustomerAction } from "@/app/dashboard/actions";
@@ -146,12 +145,6 @@ export function NewBookingForm(props: {
           ))}
         </div>
       </div>
-
-      {(
-        <p className="text-sm text-slate-500">
-          Booking a group class? Use the <Link href="/dashboard/classes" className="font-medium text-teal-700 underline">Classes</Link> tab.
-        </p>
-      )}
 
       <div className="rounded-xl bg-white p-4 ring-1 ring-slate-200">
         <BookingPicker

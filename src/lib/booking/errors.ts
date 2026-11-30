@@ -12,9 +12,6 @@ export type BookingErrorCode =
   | "TOO_SOON" // less than the minimum notice
   | "TOO_FAR_AHEAD"
   | "IN_THE_PAST"
-  | "CLASS_FULL"
-  | "CLASS_CANCELLED"
-  | "ALREADY_IN_CLASS"
   | "INVALID_STATUS_CHANGE"
   | "RATE_LIMITED" // too many attempts (spam protection)
   | "BOT_CHECK_FAILED"; // the form looks like it was sent by a bot

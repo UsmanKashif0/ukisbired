@@ -7,8 +7,8 @@
  */
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { BookingError, bookClassSeat, cancelBooking, createBooking, rescheduleBooking } from "@/lib/booking";
-import { actionTokens, businesses, classSessions, customers, messageLog, scheduledMessages } from "@/lib/db/schema";
+import { BookingError, cancelBooking, createBooking, rescheduleBooking } from "@/lib/booking";
+import { actionTokens, businesses, customers, messageLog, scheduledMessages } from "@/lib/db/schema";
 import { prepareClickToSend, listStaffMessages, countDueMessages, skipMessage } from "@/lib/messaging/click-to-send";
 import { composeMessage } from "@/lib/messaging/compose";
 import { runReminderJob } from "@/lib/messaging/job";
@@ -45,7 +45,7 @@ beforeEach(async () => {
   biz = await makeBusiness("clinic");
   await testDb.update(businesses).set({ name: "Sana Clinic", phone: "042-1111111" }).where(eq(businesses.id, biz.id));
   doctor = await createResource(testDb, biz.id, { name: "Dr. Sana" });
-  consult = await createService(testDb, biz.id, { name: "Consultation", kind: "appointment", durationMinutes: 30, bookableOnline: true, active: true });
+  consult = await createService(testDb, biz.id, { name: "Consultation", durationMinutes: 30, bookableOnline: true, active: true });
   await setResourceServices(testDb, biz.id, doctor.id, [consult.id]);
   await setWorkingHours(testDb, biz.id, doctor.id, [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, start: "08:00", end: "20:00" })));
 });
@@ -141,15 +141,6 @@ describe("planning messages", () => {
     expect((await messagesOf(booking.id)).every((r) => r.status === "skipped")).toBe(true);
   });
 
-  it("class seats get reminders too", async () => {
-    const yoga = await createService(testDb, biz.id, { name: "Yoga", kind: "class", durationMinutes: 60, defaultCapacity: 5, bookableOnline: false, active: true });
-    const [session] = await testDb
-      .insert(classSessions)
-      .values({ businessId: biz.id, serviceId: yoga.id, resourceId: doctor.id, startsAt: pkt("2026-12-03", "07:00"), endsAt: pkt("2026-12-03", "08:00"), capacity: 5 })
-      .returning();
-    const seat = await bookClassSeat(testDb, { businessId: biz.id, classSessionId: session.id, customer: { name: "Yogi", phone: "0300-2222222" }, source: "phone", now: NOW });
-    expect(await messagesOf(seat.booking.id)).toHaveLength(3);
-  });
 });
 
 // ===========================================================================

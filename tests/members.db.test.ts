@@ -33,11 +33,12 @@ async function setup() {
 }
 
 describe("plans", () => {
-  it("a new gym starts with Monthly and Yearly", async () => {
+  it("a new gym starts with Monthly, 3 Months and Yearly", async () => {
     const { business } = await setup();
     const plans = await listPlans(testDb, business.id);
     expect(plans.map((p) => [p.name, p.durationMonths, p.pricePkr])).toEqual([
       ["Monthly", 1, 5000],
+      ["3 Months", 3, 14000],
       ["Yearly", 12, 50000],
     ]);
   });
@@ -45,9 +46,9 @@ describe("plans", () => {
   it("can add, edit and switch off plans, with friendly checks", async () => {
     const { business } = await setup();
     const q = await createPlan(testDb, business.id, { name: " Quarterly ", durationMonths: 3, pricePkr: 14000 });
-    expect(q).toMatchObject({ name: "Quarterly", sortOrder: 2, active: true });
+    expect(q).toMatchObject({ name: "Quarterly", sortOrder: 3, active: true });
     await updatePlan(testDb, business.id, q.id, { name: "Quarterly", durationMonths: 3, pricePkr: 13500, active: false });
-    expect((await listPlans(testDb, business.id, { activeOnly: true })).map((p) => p.name)).toEqual(["Monthly", "Yearly"]);
+    expect((await listPlans(testDb, business.id, { activeOnly: true })).map((p) => p.name)).toEqual(["Monthly", "3 Months", "Yearly"]);
 
     await expect(createPlan(testDb, business.id, { name: "X", durationMonths: 1, pricePkr: 1 })).rejects.toThrow(/2–60 characters/);
     await expect(createPlan(testDb, business.id, { name: "Forever", durationMonths: 99, pricePkr: 1 })).rejects.toThrow(/1 to 24 months/);

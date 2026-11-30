@@ -67,11 +67,6 @@ export default async function PublicBookingPage({ params }: PageProps<"/book/[sl
         </div>
       ) : (
         <>
-          {catalog.hasPhoneOnlyClasses && (
-            <p className="mb-4 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900 ring-1 ring-sky-200">
-              Group classes are booked by phone{business.phone ? ` – call ${business.phone}` : ""}.
-            </p>
-          )}
           <PublicBookingForm
             slug={business.slug}
             businessName={business.name}

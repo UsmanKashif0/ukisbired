@@ -13,7 +13,7 @@
  *      fresh data – for "any available" that may find another free person –
  *      or tell the customer "Sorry, that slot was just taken".
  */
-import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, lt, lte, ne, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "@/lib/db/client";
 import {
   PG_DEADLOCK,
@@ -204,7 +204,6 @@ async function findRecoverableCancellation(
           eq(bookings.businessId, businessId),
           eq(bookings.status, "cancelled"),
           ne(bookings.customerId, customerId),
-          isNull(bookingItems.classSessionId),
           eq(bookingItems.resourceId, item.resourceId),
           lt(bookingItems.startsAt, item.endsAt),
           gt(bookingItems.endsAt, item.startsAt),
@@ -234,7 +233,7 @@ export interface CancelInput {
   now?: Date;
 }
 
-/** Cancels a booking and frees its slot / class seat. Safe to call twice. */
+/** Cancels a booking and frees its slot. Safe to call twice. */
 export async function cancelBooking(db: Db, input: CancelInput): Promise<Booking> {
   const now = input.now ?? new Date();
   return db.transaction(async (tx) => {
@@ -255,7 +254,7 @@ export async function cancelBooking(db: Db, input: CancelInput): Promise<Booking
       .where(eq(bookings.id, booking.id))
       .returning();
 
-    // Free the time (and class seat) so someone else can book it.
+    // Free the time so someone else can book it.
     await tx
       .update(bookingItems)
       .set({ active: false, blocksTime: false })
@@ -288,9 +287,6 @@ export async function currentItemRequests(db: DbOrTx, bookingId: string): Promis
     .from(bookingItems)
     .where(eq(bookingItems.bookingId, bookingId))
     .orderBy(asc(bookingItems.startsAt));
-  if (items.some((i) => i.classSessionId)) {
-    throw new BookingError("INVALID_INPUT", "Class bookings can't be moved. Cancel and book another class instead.");
-  }
   return items.map((i) => ({ serviceId: i.serviceId, resourceId: i.resourceId }));
 }
 

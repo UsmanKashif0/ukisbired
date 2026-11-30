@@ -1,9 +1,11 @@
 # Bookings & Reminders
 
-**Membership, class and reminder system for gyms in Pakistan.**
+**Membership, payments, check-in and personal training system for gyms in Pakistan.**
 
-> 🏋️ Gym-only version in progress: memberships, payments and check-ins are being added. The
-> earlier clinic/salon/gym version is kept on the `v1-multi-business` branch.
+> 🏋️ Gym version in progress. Done so far: membership plans, payments and receipts, check-ins,
+> and personal training bookings. Coming next: discounts and tax, staff logins, a Finance section,
+> a simpler dashboard and membership reminders. The earlier clinic/salon/gym version is kept on the
+> `v1-multi-business` branch.
 
 Small businesses take bookings by phone, WhatsApp and Instagram, write them in a notebook, and
 lose money when customers forget to turn up. This app:
@@ -18,8 +20,8 @@ lose money when customers forget to turn up. This app:
 4. **Frees cancelled slots for rebooking.** The **Reports** page shows how many cancelled slots were
    rebooked, and what they were worth in rupees.
 
-It's built for **gyms**: group classes with a capacity, plus 1-on-1 personal training sessions,
-and it's designed for a receptionist on a phone.
+It's built for **gyms**: monthly / 3-month / yearly memberships, payments recorded at the desk,
+member check-ins, and 1-on-1 personal training sessions. It's designed for a receptionist on a phone.
 
 **Docs:** [Deploying](docs/deploy.md) · [WhatsApp/SMS providers](docs/messaging-providers.md) ·
 [Database tables explained](docs/database.md)
@@ -52,7 +54,7 @@ Times are stored in UTC and shown in Pakistan time (Asia/Karachi).
 
 ## Demo mode
 
-`npm run seed:demo` creates a demo gym, **Demo Iron Fitness**, with fake members, classes,
+`npm run seed:demo` creates a demo gym, **Demo Iron Fitness**, with fake members,
 personal training and about 5 weeks of history (4 weeks back, 1 week ahead). It's safe to re-run:
 it rebuilds only the demo gym and never touches real ones.
 
@@ -72,8 +74,7 @@ Customers pick a service, a trainer or "any available", a day and a
 free time, then enter their name and mobile number. They don't need an account.
 
 - **Only genuinely free times are shown.** The page follows the online rules from Settings: minimum
-  notice, how far ahead, and the time-slot gap. Phone-only services and gym classes are hidden; a
-  note tells customers to call for classes.
+  notice, how far ahead, and the time-slot gap. Training sessions marked "staff only" are hidden.
 - **Two people can't book the same slot.** The second person sees "Sorry, that time was just booked"
   and the list of times reloads.
 - **Spam protection:**
@@ -93,11 +94,11 @@ It's designed for phones:
 
 | Tab | What it does |
 |---|---|
-| **Today** | The day's appointments in time order, with quick buttons: Confirm, Arrived, Done, No-show, Cancel. Use ‹ › for other days, and the chips to filter by staff member. |
+| **Today** | The day's personal training sessions in time order, with quick buttons: Confirm, Arrived, Done, No-show, Cancel. Use ‹ › for other days, and the chips to filter by trainer. The green **✓ Check in** button opens the check-in screen. |
 | **Week** | Seven days at a glance. Tap a day to open it. |
-| **New** (+) | Phone and walk-in bookings. Type the phone number first: a returning customer's name fills in automatically, and staff are warned if they often don't show up. Pick a service, staff member, day and one of the free times, then Save. |
-| **Classes** | (Gyms only.) Class sessions with seats left. Tap a class to add members. Full classes close automatically. |
-| **Customers** | Search by phone (any format, even partial) or name, and see each customer's full booking history. |
+| **New** (+) | Book a personal training session. Type the phone number first: a returning member's name fills in automatically, and staff are warned if they often don't show up. Pick the session, trainer, day and one of the free times, then Save. |
+| **Customers** | Search by phone (any format, even partial) or name. Each member's page shows their membership, what they owe, payments, check-ins and bookings. **+ Add member** adds someone new. |
+| **Check in** | Search by phone or name and tap **Check in**. Expired, overdue or no-membership members get a red warning (they're still checked in). Undo works for today's check-ins. |
 
 Customers with 2 or more no-shows get a ⚠ warning. They are only flagged, never blocked.
 
@@ -110,10 +111,10 @@ After 10 wrong passwords in 15 minutes, that email is locked out for 15 minutes.
 | Screen | What you can do |
 |---|---|
 | **Business details** | Name, phone, address, and online booking rules: minimum notice, how many days ahead people can book, and the gap between start times. |
-| **Staff & working hours** | Add staff, choose which services each person does, and set their weekly hours. Split shifts (e.g. 10–2 and 5–9) are supported, with a "Copy to all days" shortcut. Untick **Active** when someone leaves; their history is kept. |
-| **Services** | Add and edit services: length, price, and whether customers can book them online. Choose **Group class** for gym classes. |
+| **Membership plans** | The plans you sell (Monthly, 3 Months, Yearly to start with) and their prices. Add your own, change prices any time (only future sales use the new price), or stop offering a plan. |
+| **Trainers & hours** | Add trainers, choose which training sessions each person does, and set their weekly hours. Split shifts (e.g. 10–2 and 5–9) are supported, with a "Copy to all days" shortcut. Untick **Active** when someone leaves; their history is kept. |
+| **Training sessions** | The kinds of personal training members can book: length, price, and whether members can book them online. |
 | **Time off & holidays** | Leave for one person, or the whole business closed (Eid, public holidays). It can be full days or a few hours. |
-| **Class timetable** | (When you have class services.) Add a class that repeats weekly. Weeks where the trainer is already busy are skipped and listed. To change a class's spots or cancel it, open the class from the Classes tab. |
 
 Staff and services are never deleted, only deactivated, so past bookings and reports stay correct.
 
@@ -127,8 +128,6 @@ Today screen shows a banner linking to the **Needs attention** list.
 
 - The warning **clears itself** once the problem is gone: the booking is moved, the time off is
   removed, or the hours are restored.
-- **Cancelling a class** cancels its members' bookings (so they get no reminders) and lists them under
-  Needs attention. Tap **"✓ Customer told"** once you've told each one.
 
 ## Messages & reminders
 
@@ -305,15 +304,12 @@ Each business chooses its own mode, and you can switch back at any time.
 
 All booking logic lives in [`src/lib/booking/`](src/lib/booking/index.ts):
 
-- **Free slots** = working hours − time off − existing bookings − classes the staff member teaches
-  − minimum notice. Online customers only ever see slots that pass all of these checks.
+- **Free slots** = working hours − time off − existing bookings − minimum notice. Online customers only ever see slots that pass all of these checks.
 - **No double booking:** the app checks first, and the database refuses overlaps as a final guard.
   If two people book the same slot at the same moment, one gets it and the other sees
   "Sorry, that time was just booked".
 - **Reschedule** frees the old slot and takes the new one in a single transaction:
   if the new time fails, the old booking stays exactly as it was.
-- **Gym classes** lock the class while a seat is being taken, so a class can never go over
-  capacity. Full classes close automatically, and a cancellation reopens a seat.
 - **Online rules** (minimum notice, how far ahead, 15-minute grid) apply to customers.
   Staff can book walk-ins "now", up to 30 minutes late.
 
@@ -349,15 +345,16 @@ src/
   app/                    pages and API routes (Next.js App Router)
     book/[slug]/          public booking page
     b/[token]/            customer's confirm / cancel / reschedule page
-    dashboard/            staff screens: today, week, bookings, customers, classes,
-                          messages, reports, settings
+    dashboard/            staff screens: today, week, bookings, customers, check-in,
+                          members (payments), receipts, messages, reports, settings
     api/cron/reminders/   the reminder job's web address
     api/webhooks/whatsapp/ incoming WhatsApp messages (STOP)
   lib/
-    booking/              the booking engine: availability, create/cancel/reschedule, classes
+    booking/              the booking engine: availability, create/cancel/reschedule
+    members/              plans, memberships, payments, fee status, check-ins
     messaging/            planning, templates, the reminder job, click-to-send, providers
     reports/              report numbers
-    settings/             staff, services, hours, time off, timetable, "needs attention"
+    settings/             trainers, training sessions, hours, time off, "needs attention"
     public/               online booking and customer links (spam protection)
     auth/ security/       login, sessions, tokens, rate limits
     db/                   database tables (schema.ts) and connection

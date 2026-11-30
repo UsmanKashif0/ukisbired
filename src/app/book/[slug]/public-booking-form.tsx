@@ -12,7 +12,7 @@ import type { LocalDate } from "@/lib/time";
 import { publicBookAction, publicSlotsAction, type BookedSummary } from "./actions";
 
 type PublicCatalog = {
-  services: { id: string; name: string; kind: "appointment" | "class"; durationMinutes: number; pricePkr: number | null; defaultCapacity: number | null; bookableOnline: boolean; resourceIds: string[] }[];
+  services: { id: string; name: string; durationMinutes: number; pricePkr: number | null; bookableOnline: boolean; resourceIds: string[] }[];
   resources: { id: string; name: string; title: string | null }[];
 };
 

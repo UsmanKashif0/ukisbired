@@ -44,7 +44,7 @@ export interface LinkView {
   endsAt: Date;
   business: { id: string; name: string; slug: string; phone: string | null; address: string | null; timezone: string; minNoticeMinutes: number; maxAdvanceDays: number; slotStepMinutes: number; type: string };
   customer: { name: string; optedOut: boolean };
-  items: { serviceId: string; serviceName: string; resourceId: string; resourceName: string; isClass: boolean }[];
+  items: { serviceId: string; serviceName: string; resourceId: string; resourceName: string }[];
   canConfirm: boolean;
   canCancel: boolean;
   canReschedule: boolean;
@@ -61,7 +61,6 @@ export async function getLinkView(db: Db, token: string, ip: string, now = new D
       serviceName: services.name,
       resourceId: bookingItems.resourceId,
       resourceName: resources.name,
-      classSessionId: bookingItems.classSessionId,
     })
     .from(bookingItems)
     .innerJoin(services, eq(services.id, bookingItems.serviceId))
@@ -71,7 +70,6 @@ export async function getLinkView(db: Db, token: string, ip: string, now = new D
 
   const active = booking.status === "booked" || booking.status === "confirmed";
   const upcoming = booking.startsAt > now;
-  const isClass = items.some((i) => i.classSessionId);
   return {
     bookingId: booking.id,
     status: booking.status,
@@ -90,10 +88,10 @@ export async function getLinkView(db: Db, token: string, ip: string, now = new D
       type: business.type,
     },
     customer: { name: customer.name, optedOut: customer.optedOutAt !== null },
-    items: items.map((i) => ({ serviceId: i.serviceId, serviceName: i.serviceName, resourceId: i.resourceId, resourceName: i.resourceName, isClass: !!i.classSessionId })),
+    items,
     canConfirm: upcoming && booking.status === "booked",
     canCancel: upcoming && active,
-    canReschedule: upcoming && active && !isClass,
+    canReschedule: upcoming && active,
   };
 }
 

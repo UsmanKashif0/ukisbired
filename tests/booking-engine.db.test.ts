@@ -5,15 +5,13 @@
  * Test clinic: open every day 10:00–14:00 PKT, 15-minute slot grid,
  * 60 minutes minimum notice for online bookings.
  */
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   BookingError,
-  bookClassSeat,
   cancelBooking,
   createBooking,
   getAvailableSlots,
-  listClassSessions,
   rescheduleBooking,
   updateBookingStatus,
   type BookingErrorCode,
@@ -22,7 +20,6 @@ import {
   bookingItems,
   bookings,
   businesses,
-  classSessions,
   customers,
   resourceServices,
   resources,
@@ -178,26 +175,6 @@ describe("available slots", () => {
       endsAt: pkt("2026-12-04", "00:00"),
     });
     expect(await slotsFor("2026-12-03", null)).toEqual([]);
-  });
-
-  it("blocks a trainer's 1-on-1 time while they teach a class", async () => {
-    const [cls] = await testDb
-      .insert(services)
-      .values({ businessId: biz.id, name: "Yoga", kind: "class", durationMinutes: 60, defaultCapacity: 10 })
-      .returning();
-    await testDb.insert(classSessions).values({
-      businessId: biz.id,
-      serviceId: cls.id,
-      resourceId: drA.id,
-      startsAt: pkt(TOMORROW, "11:00"),
-      endsAt: pkt(TOMORROW, "12:00"),
-      capacity: 10,
-    });
-    const slots = await slotsFor(TOMORROW, drA.id);
-    expect(slots).toContain("10:30");
-    expect(slots).not.toContain("10:45");
-    expect(slots).not.toContain("11:30");
-    expect(slots).toContain("12:00");
   });
 
   it("hides phone-only services from online customers", async () => {
@@ -565,104 +542,3 @@ describe("multi-service booking (salon)", () => {
 });
 
 // ===========================================================================
-describe("gym classes", () => {
-  let yoga: { id: string };
-  let session: { id: string };
-
-  beforeEach(async () => {
-    const [cls] = await testDb
-      .insert(services)
-      .values({
-        businessId: biz.id,
-        name: "Yoga",
-        kind: "class",
-        durationMinutes: 60,
-        defaultCapacity: 3,
-        bookableOnline: false,
-      })
-      .returning();
-    yoga = cls;
-    const [s] = await testDb
-      .insert(classSessions)
-      .values({
-        businessId: biz.id,
-        serviceId: yoga.id,
-        resourceId: drA.id,
-        startsAt: pkt(TOMORROW, "07:00"),
-        endsAt: pkt(TOMORROW, "08:00"),
-        capacity: 3,
-      })
-      .returning();
-    session = s;
-  });
-
-  const seat = (phone: string, source: "phone" | "online" = "phone") =>
-    bookClassSeat(testDb, {
-      businessId: biz.id,
-      classSessionId: session.id,
-      customer: { name: "Member", phone },
-      source,
-      now: NOW,
-    });
-
-  it("fills up and then closes automatically", async () => {
-    expect((await seat("0300-1000001")).seatsLeft).toBe(2);
-    await seat("0300-1000002");
-    expect((await seat("0300-1000003")).seatsLeft).toBe(0);
-    await expectCode(seat("0300-1000004"), "CLASS_FULL");
-
-    const [summary] = await listClassSessions(testDb, biz.id, pkt(TOMORROW, "00:00"), pkt("2026-12-03", "00:00"));
-    expect(summary).toMatchObject({ capacity: 3, seatsTaken: 3, seatsLeft: 0, isFull: true });
-  });
-
-  it("never goes over capacity when 6 people grab 3 seats at the same moment", async () => {
-    const phones = [1, 2, 3, 4, 5, 6].map((n) => `0300-100000${n}`);
-    const results = await Promise.allSettled(phones.map((p) => seat(p)));
-    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(3);
-    const taken = await testDb
-      .select()
-      .from(bookingItems)
-      .where(and(eq(bookingItems.classSessionId, session.id), eq(bookingItems.active, true)));
-    expect(taken).toHaveLength(3);
-  });
-
-  it("a cancellation reopens a seat", async () => {
-    const first = await seat("0300-1000001");
-    await seat("0300-1000002");
-    await seat("0300-1000003");
-    await cancelBooking(testDb, { businessId: biz.id, bookingId: first.booking.id, by: "staff", now: NOW });
-    await expect(seat("0300-1000004")).resolves.toBeTruthy();
-  });
-
-  it("one seat per person per class", async () => {
-    await seat("0300-1000001");
-    await expectCode(seat("03001000001"), "ALREADY_IN_CLASS");
-  });
-
-  it("classes are phone-only: online seat booking is refused", async () => {
-    await expectCode(seat("0300-1000001", "online"), "SERVICE_NOT_AVAILABLE");
-  });
-
-  it("class seats don't block each other (many people, one trainer)", async () => {
-    await seat("0300-1000001");
-    await seat("0300-1000002");
-    const items = await testDb.select().from(bookingItems).where(eq(bookingItems.classSessionId, session.id));
-    expect(items.every((i) => i.blocksTime === false)).toBe(true);
-  });
-
-  it("refuses cancelled classes and classes that already started", async () => {
-    await testDb.update(classSessions).set({ cancelled: true }).where(eq(classSessions.id, session.id));
-    await expectCode(seat("0300-1000001"), "CLASS_CANCELLED");
-    await testDb.update(classSessions).set({ cancelled: false }).where(eq(classSessions.id, session.id));
-    await expectCode(
-      bookClassSeat(testDb, {
-        businessId: biz.id,
-        classSessionId: session.id,
-        customer: { name: "Late", phone: "0300-1000009" },
-        source: "phone",
-        now: pkt(TOMORROW, "07:45"),
-      }),
-      "IN_THE_PAST",
-    );
-  });
-});

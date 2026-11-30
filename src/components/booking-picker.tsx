@@ -50,8 +50,7 @@ interface Props {
 
 export function BookingPicker(props: Props) {
   const { catalog, today, ignoreBookingId, onChange, fetchSlots, maxDate } = props;
-  // Classes are booked from the Classes screen, so only appointment services here.
-  const services = catalog.services.filter((s) => s.kind === "appointment");
+  const services = catalog.services;
 
   const [serviceIds, setServiceIds] = useState<string[]>(props.initialServiceIds ?? []);
   const [staffId, setStaffId] = useState<string | null>(props.initialStaffId ?? null);

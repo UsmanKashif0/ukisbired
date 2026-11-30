@@ -4,11 +4,10 @@
  */
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { bookClassSeat, createBooking, getAvailableSlots, rescheduleBooking } from "@/lib/booking";
-import { bookings, businesses, classSessions, resourceServices, resources, services, workingHours } from "@/lib/db/schema";
+import { createBooking, getAvailableSlots, rescheduleBooking } from "@/lib/booking";
+import { bookings, businesses, resourceServices, resources, services, workingHours } from "@/lib/db/schema";
 import { recheckFutureBookings } from "@/lib/settings/attention";
 import { updateBusinessSettings } from "@/lib/settings/business";
-import { cancelClassSession, createClassSessions, updateClassCapacity } from "@/lib/settings/class-timetable";
 import { SettingsError } from "@/lib/settings/errors";
 import { createService, updateService } from "@/lib/settings/services";
 import { createResource, setResourceServices, setWorkingHours, updateResource, validateHours } from "@/lib/settings/staff";
@@ -40,7 +39,6 @@ beforeEach(async () => {
   doctor = await createResource(testDb, biz.id, { name: "Dr. Sana", title: "GP" });
   consult = await createService(testDb, biz.id, {
     name: "Consultation",
-    kind: "appointment",
     durationMinutes: 30,
     bookableOnline: true,
     active: true,
@@ -178,19 +176,18 @@ describe("staff and services", () => {
     expect(await flagOf(b.booking.id)).toBeNull();
   });
 
-  it("validates service details and keeps the kind fixed", async () => {
-    await expectSettingsError(createService(testDb, biz.id, { name: "X", kind: "appointment", durationMinutes: 30, bookableOnline: true, active: true }), /service name/);
-    await expectSettingsError(createService(testDb, biz.id, { name: "Long", kind: "appointment", durationMinutes: 3, bookableOnline: true, active: true }), /between 5 and 480/);
-    await expectSettingsError(createService(testDb, biz.id, { name: "Yoga", kind: "class", durationMinutes: 60, bookableOnline: false, active: true }), /Class size/);
+  it("validates service details", async () => {
+    await expectSettingsError(createService(testDb, biz.id, { name: "X", durationMinutes: 30, bookableOnline: true, active: true }), /service name/);
+    await expectSettingsError(createService(testDb, biz.id, { name: "Long", durationMinutes: 3, bookableOnline: true, active: true }), /between 5 and 480/);
     const updated = await updateService(testDb, biz.id, consult.id, { name: "Consultation", durationMinutes: 45, pricePkr: 2500, bookableOnline: false, active: true });
-    expect(updated).toMatchObject({ durationMinutes: 45, pricePkr: 2500, bookableOnline: false, kind: "appointment" });
+    expect(updated).toMatchObject({ durationMinutes: 45, pricePkr: 2500, bookableOnline: false });
   });
 
   it("can't edit another business's staff or services", async () => {
     const other = await makeBusiness("salon");
     await expectSettingsError(updateResource(testDb, other.id, doctor.id, { name: "Hacked", active: true }), /not found/);
     await expectSettingsError(updateService(testDb, other.id, consult.id, { name: "Hacked", durationMinutes: 30, bookableOnline: true, active: true }), /not found/);
-    await expectSettingsError(setResourceServices(testDb, biz.id, doctor.id, [(await createService(testDb, other.id, { name: "Theirs", kind: "appointment", durationMinutes: 30, bookableOnline: true, active: true })).id]), /Unknown service/);
+    await expectSettingsError(setResourceServices(testDb, biz.id, doctor.id, [(await createService(testDb, other.id, { name: "Theirs", durationMinutes: 30, bookableOnline: true, active: true })).id]), /Unknown service/);
   });
 
   it("new staff get the next display position", async () => {
@@ -213,69 +210,6 @@ describe("business settings", () => {
 });
 
 // ===========================================================================
-describe("class timetable", () => {
-  let yoga: { id: string };
-  let coach: { id: string };
-
-  beforeEach(async () => {
-    coach = doctor; // reuse the same person as the trainer
-    yoga = await createService(testDb, biz.id, { name: "Yoga", kind: "class", durationMinutes: 60, defaultCapacity: 12, bookableOnline: false, active: true });
-  });
-
-  it("creates weekly sessions at the same local time each week", async () => {
-    const result = await createClassSessions(testDb, biz.id, { serviceId: yoga.id, resourceId: coach.id, date: WED, startTime: "07:00", repeatWeeks: 4 }, NOW);
-    expect(result).toEqual({ created: 4, skipped: [] });
-    const rows = await testDb.select().from(classSessions).where(eq(classSessions.businessId, biz.id));
-    expect(rows.map((r) => r.startsAt.toISOString()).sort()).toEqual([
-      "2026-12-02T02:00:00.000Z",
-      "2026-12-09T02:00:00.000Z",
-      "2026-12-16T02:00:00.000Z",
-      "2026-12-23T02:00:00.000Z",
-    ]);
-    expect(rows.every((r) => r.capacity === 12)).toBe(true);
-  });
-
-  it("skips weeks where the trainer is busy instead of double-booking them", async () => {
-    await book("10:00"); // 1-on-1 on WED 10:00-10:30
-    const result = await createClassSessions(testDb, biz.id, { serviceId: yoga.id, resourceId: coach.id, date: WED, startTime: "10:00", repeatWeeks: 2 }, NOW);
-    expect(result.created).toBe(1);
-    expect(result.skipped).toEqual([{ date: "Wed, 2 Dec", reason: "Dr. Sana is busy" }]);
-  });
-
-  it("a new class blocks the trainer's 1-on-1 slots", async () => {
-    await createClassSessions(testDb, biz.id, { serviceId: yoga.id, resourceId: coach.id, date: WED, startTime: "11:00", repeatWeeks: 1 }, NOW);
-    const slots = await getAvailableSlots(testDb, { businessId: biz.id, items: [{ serviceId: consult.id }], date: WED, mode: "staff", now: NOW });
-    expect(slots.map((s) => s.startsAt.getTime())).not.toContain(pkt(WED, "11:00").getTime());
-  });
-
-  it("capacity can't drop below the number already booked", async () => {
-    await createClassSessions(testDb, biz.id, { serviceId: yoga.id, resourceId: coach.id, date: WED, startTime: "07:00", repeatWeeks: 1, capacity: 3 }, NOW);
-    const [session] = await testDb.select().from(classSessions).where(eq(classSessions.businessId, biz.id));
-    for (const p of ["0300-2000001", "0300-2000002"]) {
-      await bookClassSeat(testDb, { businessId: biz.id, classSessionId: session.id, customer: { name: "Yogi", phone: p }, source: "phone", now: NOW });
-    }
-    await expectSettingsError(updateClassCapacity(testDb, biz.id, session.id, 1), /at least 2 spots/);
-    expect(await updateClassCapacity(testDb, biz.id, session.id, 2)).toEqual({ capacity: 2, taken: 2 });
-  });
-
-  it("cancelling a class cancels its seats and marks them so staff tell the customers", async () => {
-    await createClassSessions(testDb, biz.id, { serviceId: yoga.id, resourceId: coach.id, date: WED, startTime: "07:00", repeatWeeks: 1 }, NOW);
-    const [session] = await testDb.select().from(classSessions).where(eq(classSessions.businessId, biz.id));
-    const seat = await bookClassSeat(testDb, { businessId: biz.id, classSessionId: session.id, customer: { name: "Yogi", phone: "0300-2000001" }, source: "phone", now: NOW });
-    expect(await cancelClassSession(testDb, biz.id, session.id, NOW)).toEqual({ affectedBookings: 1 });
-    const [b] = await testDb.select().from(bookings).where(eq(bookings.id, seat.booking.id));
-    expect(b.status).toBe("cancelled");
-    expect(b.needsAttention).toMatch(/class was cancelled/);
-    // Cancelling twice is harmless
-    expect(await cancelClassSession(testDb, biz.id, session.id, NOW)).toEqual({ affectedBookings: 0 });
-  });
-
-  it("refuses non-class services and other businesses", async () => {
-    await expectSettingsError(createClassSessions(testDb, biz.id, { serviceId: consult.id, resourceId: coach.id, date: WED, startTime: "07:00", repeatWeeks: 1 }, NOW), /choose a class/);
-    const other = await makeBusiness("gym");
-    await expectSettingsError(createClassSessions(testDb, other.id, { serviceId: yoga.id, resourceId: coach.id, date: WED, startTime: "07:00", repeatWeeks: 1 }, NOW), /choose a class/);
-  });
-});
 
 // ===========================================================================
 describe("recheck", () => {

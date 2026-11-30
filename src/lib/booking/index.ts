@@ -6,13 +6,11 @@
  *   cancelBooking       cancel + free the slot (safe to call twice)
  *   rescheduleBooking   move to a new time atomically (also used for edits)
  *   updateBookingStatus confirmed / arrived / completed / no-show
- *   bookClassSeat       take a seat in a gym class (never over capacity)
- *   listClassSessions   classes with seats left / full
+ *
+ * Bookings are personal training sessions: one member with one trainer.
  */
 export { getAvailableSlots, createBooking, cancelBooking, rescheduleBooking, updateBookingStatus, currentItemRequests } from "./bookings";
 export type { Booking, BookingItem, BookingSource, BookingStatus, SlotQuery } from "./bookings";
-export { bookClassSeat, listClassSessions } from "./classes";
-export type { ClassSessionSummary } from "./classes";
 export { BookingError, isBookingError } from "./errors";
 export type { BookingErrorCode } from "./errors";
 export type { Slot, PlannedItem } from "./availability";

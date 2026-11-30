@@ -46,7 +46,7 @@ export function StaffDetailsForm(props: { id: string; name: string; title: strin
 // ---------------------------------------------------------------------------
 export function StaffServicesForm(props: {
   id: string;
-  services: { id: string; name: string; kind: "appointment" | "class"; durationMinutes: number }[];
+  services: { id: string; name: string; durationMinutes: number }[];
   selected: string[];
 }) {
   const [selected, setSelected] = useState<string[]>(props.selected);
@@ -69,7 +69,7 @@ export function StaffServicesForm(props: {
           <label key={s.id} className="flex min-h-11 items-center gap-3 text-sm">
             <input type="checkbox" checked={selected.includes(s.id)} onChange={() => toggle(s.id)} className="h-5 w-5 accent-teal-700" />
             <span>
-              {s.name} <span className="text-slate-400">· {s.durationMinutes} min{s.kind === "class" ? " · class" : ""}</span>
+              {s.name} <span className="text-slate-400">· {s.durationMinutes} min</span>
             </span>
           </label>
         ))}

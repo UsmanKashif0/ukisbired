@@ -2,7 +2,7 @@
  * GYM MEMBERSHIPS: plans, adding members, renewing, cancelling, and working
  * out each member's status.
  *
- * Members are the `customers` table (same people who book classes and PT),
+ * Members are the `customers` table (the same people who book personal training),
  * identified by phone number.
  *
  * Dates are LOCAL calendar dates ("2026-12-01", Pakistan time) and inclusive.

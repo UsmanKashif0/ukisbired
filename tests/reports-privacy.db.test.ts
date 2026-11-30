@@ -37,7 +37,7 @@ beforeEach(async () => {
   await resetDb();
   biz = await makeBusiness("clinic");
   doctor = await createResource(testDb, biz.id, { name: "Dr. Sana" });
-  consult = await createService(testDb, biz.id, { name: "Consultation", kind: "appointment", durationMinutes: 30, pricePkr: 2000, bookableOnline: true, active: true });
+  consult = await createService(testDb, biz.id, { name: "Consultation", durationMinutes: 30, pricePkr: 2000, bookableOnline: true, active: true });
   await setResourceServices(testDb, biz.id, doctor.id, [consult.id]);
   await setWorkingHours(testDb, biz.id, doctor.id, [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, start: "08:00", end: "20:00" })));
 });

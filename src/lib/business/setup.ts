@@ -1,8 +1,8 @@
 /**
  * Creating a new business (a new client) with sensible defaults:
  * the business row, its ONE admin login, default reminder rules, default
- * message templates and two starter membership plans (Monthly and Yearly –
- * the owner edits the prices in Settings → Membership plans). Used by the demo seed and, later, by the
+ * message templates and three starter membership plans (Monthly, 3 Months
+ * and Yearly – the owner sets the prices in Settings → Membership plans). Used by the demo seed and, later, by the
  * "add a new business" script.
  */
 import { eq } from "drizzle-orm";
@@ -27,7 +27,8 @@ export const BUSINESS_TYPES = ["gym"] as const;
 /** Starter plans for a new gym. Prices are placeholders the owner changes. */
 export const DEFAULT_PLANS = [
   { name: "Monthly", durationMonths: 1, pricePkr: 5000, sortOrder: 0 },
-  { name: "Yearly", durationMonths: 12, pricePkr: 50000, sortOrder: 1 },
+  { name: "3 Months", durationMonths: 3, pricePkr: 14000, sortOrder: 1 },
+  { name: "Yearly", durationMonths: 12, pricePkr: 50000, sortOrder: 2 },
 ] as const;
 
 /** Checks the details and explains any problem in plain words (throws an Error). */

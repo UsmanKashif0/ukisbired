@@ -1,6 +1,6 @@
 /**
  * PLANNING MESSAGES for a booking (called whenever a booking is created,
- * moved, or a class seat is booked – inside the same database transaction).
+ * or moved – inside the same database transaction).
  *
  * For each booking we plan:
  *   - a "booking confirmation" message, to go out straight away
