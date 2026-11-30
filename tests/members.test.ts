@@ -1,6 +1,7 @@
 /** Membership maths: period end dates and member status. Pure – no database. */
 import { describe, expect, it } from "vitest";
-import { allocatePayments, feeStatus, memberStatus, paidByMembership, periodEnd, type Membership } from "@/lib/members/status";
+import { checkInWarning } from "@/lib/members/checkins-shared";
+import { allocatePayments, feeStatus, memberStatus, paidByMembership, periodEnd, type FeeStatus, type MemberStatus, type Membership } from "@/lib/members/status";
 
 describe("periodEnd", () => {
   it("ends the day before the same date next month", () => {
@@ -139,5 +140,18 @@ describe("feeStatus", () => {
     const cur = m("2026-11-01", "2026-11-30");
     const next = m("2026-12-01", "2026-12-31");
     expect(feeStatus([cur, next], paid([[cur, 5000], [next, 5000]]), today).state).toBe("paid");
+  });
+});
+
+describe("checkInWarning", () => {
+  const status = (state: MemberStatus["state"], daysLeft = 10) => ({ state, daysLeft, current: null, coveredUntil: null }) as MemberStatus;
+  const fee = (state: FeeStatus["state"]) => ({ state, balancePkr: 0, renewalPkr: 0, totalPkr: 0, dueSince: null }) as FeeStatus;
+  it("puts the most important problem first", () => {
+    expect(checkInWarning(status("expired"), fee("overdue"))).toBe("expired");
+    expect(checkInWarning(status("none"), fee("paid"))).toBe("no_membership");
+    expect(checkInWarning(status("active"), fee("overdue"))).toBe("overdue");
+    expect(checkInWarning(status("ending_soon"), fee("due"))).toBe("due");
+    expect(checkInWarning(status("ending_soon"), fee("paid"))).toBe("ending_soon");
+    expect(checkInWarning(status("active"), fee("paid"))).toBeNull();
   });
 });

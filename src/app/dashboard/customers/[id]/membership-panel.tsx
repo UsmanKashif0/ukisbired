@@ -7,6 +7,7 @@ import { LinkButton } from "@/components/ui";
 import type { DbOrTx } from "@/lib/db/client";
 import { dayLabel, periodLabel, pkr } from "@/lib/format";
 import { memberStatus, membershipsOf, type FeeStatus, type MemberStatus } from "@/lib/members/memberships";
+import { checkInHistory } from "@/lib/members/checkins";
 import { METHOD_LABELS, memberFees, paymentsOf } from "@/lib/members/payments";
 import { localToday } from "@/lib/time";
 
@@ -51,10 +52,11 @@ export async function MembershipPanel(props: {
 }) {
   const { db, business, customerId } = props;
   const today = localToday(business.timezone);
-  const [periods, fee, paid] = await Promise.all([
+  const [periods, fee, paid, visits] = await Promise.all([
     membershipsOf(db, business.id, customerId),
     memberFees(db, business, customerId),
     paymentsOf(db, business.id, customerId),
+    checkInHistory(db, business, customerId),
   ]);
   const status = memberStatus(periods, today);
 
@@ -90,6 +92,22 @@ export async function MembershipPanel(props: {
           </ul>
         </div>
       )}
+
+      <div>
+        <h3 className="mb-1 text-xs font-semibold tracking-wide text-slate-500 uppercase">Check-ins</h3>
+        {visits.total === 0 ? (
+          <p className="text-sm text-slate-500">Hasn&apos;t checked in yet.</p>
+        ) : (
+          <>
+            <p className="text-sm text-slate-700">
+              <strong>{visits.last30}</strong> in the last 30 days · {visits.total} in total
+            </p>
+            <p className="mt-1 text-sm text-slate-500">
+              Last: {visits.recent.map((c) => dayLabel(c.checkinDate, { year: false })).join(", ")}
+            </p>
+          </>
+        )}
+      </div>
 
       {periods.length > 0 && (
         <div>

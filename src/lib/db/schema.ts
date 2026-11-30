@@ -621,3 +621,35 @@ export const payments = pgTable(
     check("payments_amount", sql`${t.amountPkr} > 0`),
   ],
 );
+
+// ===========================================================================
+// CHECK-INS (staff tap "Check in" when a member arrives)
+// ===========================================================================
+
+/**
+ * check_ins: one row per member per day they came in.
+ * - checkin_date is the LOCAL (Pakistan) date, so "today" is easy and a
+ *   second tap on the same day doesn't count twice.
+ * - member_state / fee_state are a snapshot of their status at that moment
+ *   (e.g. "came in while expired"), used by reports.
+ */
+export const checkIns = pgTable(
+  "check_ins",
+  {
+    id: id(),
+    businessId: businessId(),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customers.id, { onDelete: "cascade" }),
+    checkinDate: date("checkin_date", { mode: "string" }).notNull(),
+    checkedInAt: ts("checked_in_at").notNull().defaultNow(),
+    memberState: text("member_state").notNull(),
+    feeState: text("fee_state").notNull(),
+  },
+  (t) => [
+    uniqueIndex("check_ins_customer_day_uq").on(t.customerId, t.checkinDate),
+    index("check_ins_business_day_idx").on(t.businessId, t.checkinDate),
+    check("check_ins_member_state", sql`${t.memberState} IN ('active', 'ending_soon', 'expired', 'none')`),
+    check("check_ins_fee_state", sql`${t.feeState} IN ('paid', 'due', 'overdue')`),
+  ],
+);

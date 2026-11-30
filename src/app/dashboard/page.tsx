@@ -53,8 +53,8 @@ export default async function TodayPage({ searchParams }: PageProps<"/dashboard"
         title={date === today ? "Today" : dateLabel}
         subtitle={date === today ? dateLabel : undefined}
         action={
-          <LinkButton href={`/dashboard/bookings/new?date=${date}`} className="shrink-0">
-            + New
+          <LinkButton href="/dashboard/checkin" variant="success" className="shrink-0">
+            ✓ Check in
           </LinkButton>
         }
       />
