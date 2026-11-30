@@ -1,7 +1,7 @@
 /** CUSTOMERS: search by phone (any format, even partial) or name. */
 import Link from "next/link";
 import { NoShowFlag } from "@/components/status-badge";
-import { EmptyState, PageTitle, buttonClass, inputClass } from "@/components/ui";
+import { EmptyState, LinkButton, PageTitle, buttonClass, inputClass } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/current";
 import { getDb } from "@/lib/db/client";
 import { searchCustomers } from "@/lib/dashboard/queries";
@@ -16,7 +16,11 @@ export default async function CustomersPage({ searchParams }: PageProps<"/dashbo
 
   return (
     <>
-      <PageTitle title="Customers" subtitle={q ? `Results for “${q}”` : "Recently added"} />
+      <PageTitle
+        title="Customers"
+        subtitle={q ? `Results for “${q}”` : "Recently added"}
+        action={<LinkButton href="/dashboard/members/new">+ Add member</LinkButton>}
+      />
 
       {/* A normal GET form: works even before JavaScript loads */}
       <form action="/dashboard/customers" className="mb-4 flex gap-2">

@@ -580,3 +580,44 @@ export const memberships = pgTable(
     check("memberships_dates", sql`${t.startsOn} <= ${t.endsOn}`),
   ],
 );
+
+// ===========================================================================
+// PAYMENTS (recorded by staff – no online payment)
+// ===========================================================================
+
+export const paymentMethod = pgEnum("payment_method", ["cash", "bank", "jazzcash", "easypaisa", "other"]);
+
+/**
+ * payments: money a member paid, written down by staff.
+ * - membership_id links the payment to the period it pays for (a payment can
+ *   renew a membership in the same step). NULL = a payment for something else.
+ * - receipt_no counts up per gym: 1, 2, 3… shown on the receipt.
+ * - paid_on is the LOCAL date the money was received.
+ * - Mistakes are VOIDED (voided_at set), never deleted, so receipt numbers
+ *   never have gaps and the history stays honest.
+ */
+export const payments = pgTable(
+  "payments",
+  {
+    id: id(),
+    businessId: businessId(),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customers.id, { onDelete: "cascade" }),
+    membershipId: uuid("membership_id").references(() => memberships.id, { onDelete: "set null" }),
+    receiptNo: integer("receipt_no").notNull(),
+    amountPkr: integer("amount_pkr").notNull(),
+    method: paymentMethod("method").notNull(),
+    paidOn: date("paid_on", { mode: "string" }).notNull(),
+    note: text("note"),
+    voidedAt: ts("voided_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("payments_business_receipt_uq").on(t.businessId, t.receiptNo),
+    index("payments_customer_idx").on(t.customerId, t.paidOn),
+    index("payments_membership_idx").on(t.membershipId),
+    index("payments_business_paid_idx").on(t.businessId, t.paidOn),
+    check("payments_amount", sql`${t.amountPkr} > 0`),
+  ],
+);

@@ -1,0 +1,108 @@
+/**
+ * MEMBERSHIP & PAYMENTS on a member's page: are they active, do they owe
+ * money, the Record payment / Renew button, and their payment history.
+ */
+import Link from "next/link";
+import { LinkButton } from "@/components/ui";
+import type { DbOrTx } from "@/lib/db/client";
+import { dayLabel, periodLabel, pkr } from "@/lib/format";
+import { memberStatus, membershipsOf, type FeeStatus, type MemberStatus } from "@/lib/members/memberships";
+import { METHOD_LABELS, memberFees, paymentsOf } from "@/lib/members/payments";
+import { localToday } from "@/lib/time";
+
+function StatusLine({ status }: { status: MemberStatus }) {
+  const plan = status.current?.planName;
+  switch (status.state) {
+    case "active":
+      return <p className="font-medium text-emerald-800">✓ {plan} · active until {dayLabel(status.coveredUntil!)}</p>;
+    case "ending_soon":
+      return (
+        <p className="font-medium text-amber-800">
+          ⏳ {plan} · ends {status.daysLeft === 1 ? "today" : `in ${status.daysLeft} days`} ({dayLabel(status.coveredUntil!)})
+        </p>
+      );
+    case "expired":
+      return <p className="font-medium text-red-700">✕ Expired on {dayLabel(status.coveredUntil!)}</p>;
+    default:
+      return <p className="font-medium text-slate-600">No membership yet</p>;
+  }
+}
+
+function FeeLine({ fee }: { fee: FeeStatus }) {
+  if (fee.state === "paid") return <p className="text-sm text-slate-500">Fees: all paid</p>;
+  const tone = fee.state === "overdue" ? "bg-red-50 text-red-800 ring-red-200" : "bg-amber-50 text-amber-900 ring-amber-200";
+  return (
+    <p className={`rounded-lg px-3 py-2 text-sm ring-1 ${tone}`}>
+      <strong>
+        {fee.state === "overdue" ? "Overdue" : "Due"}: {pkr(fee.totalPkr)}
+      </strong>{" "}
+      since {dayLabel(fee.dueSince!)}
+      {fee.renewalPkr > 0 && fee.balancePkr > 0 && ` (${pkr(fee.balancePkr)} unpaid + ${pkr(fee.renewalPkr)} renewal)`}
+      {fee.renewalPkr > 0 && fee.balancePkr === 0 && " – renewal not paid"}
+    </p>
+  );
+}
+
+export async function MembershipPanel(props: {
+  db: DbOrTx;
+  business: { id: string; timezone: string };
+  customerId: string;
+  canPay: boolean;
+}) {
+  const { db, business, customerId } = props;
+  const today = localToday(business.timezone);
+  const [periods, fee, paid] = await Promise.all([
+    membershipsOf(db, business.id, customerId),
+    memberFees(db, business, customerId),
+    paymentsOf(db, business.id, customerId),
+  ]);
+  const status = memberStatus(periods, today);
+
+  return (
+    <section className="space-y-3 rounded-xl bg-white p-4 ring-1 ring-slate-200">
+      <div className="space-y-2">
+        <StatusLine status={status} />
+        <FeeLine fee={fee} />
+      </div>
+      {props.canPay && (
+        <LinkButton href={`/dashboard/members/${customerId}/pay`} className="w-full">
+          Record payment / Renew
+        </LinkButton>
+      )}
+
+      {paid.length > 0 && (
+        <div>
+          <h3 className="mb-1 text-xs font-semibold tracking-wide text-slate-500 uppercase">Payments</h3>
+          <ul className="divide-y divide-slate-100 text-sm">
+            {paid.slice(0, 12).map(({ payment: p, planName }) => (
+              <li key={p.id}>
+                <Link href={`/dashboard/payments/${p.id}`} className="flex min-h-11 items-center gap-3 py-2">
+                  <span className={`w-24 shrink-0 font-semibold ${p.voidedAt ? "text-slate-400 line-through" : ""}`}>{pkr(p.amountPkr)}</span>
+                  <span className="min-w-0 flex-1 truncate text-slate-600">
+                    {dayLabel(p.paidOn)} · {METHOD_LABELS[p.method]}
+                    {planName && ` · ${planName}`}
+                    {p.voidedAt && <span className="ml-1 text-xs font-semibold text-red-700">VOID</span>}
+                  </span>
+                  <span className="text-xs text-slate-400">#{p.receiptNo}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {periods.length > 0 && (
+        <div>
+          <h3 className="mb-1 text-xs font-semibold tracking-wide text-slate-500 uppercase">Membership history</h3>
+          <ul className="space-y-1 text-sm text-slate-600">
+            {periods.slice(0, 12).map((m) => (
+              <li key={m.id} className={m.status === "cancelled" ? "text-slate-400 line-through" : ""}>
+                {m.planName} · {periodLabel(m.startsOn, m.endsOn)} · {pkr(m.pricePkr)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}

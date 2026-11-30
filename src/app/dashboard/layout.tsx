@@ -16,7 +16,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
 
   return (
     <div className="flex min-h-full flex-1 flex-col">
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
+      <header className="sticky top-0 z-20 border-b print:hidden border-slate-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-12 max-w-3xl items-center justify-between px-4">
           <span className="truncate font-semibold text-slate-900">{business.name}</span>
           <div className="flex items-center">

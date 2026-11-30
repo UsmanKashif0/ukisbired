@@ -41,3 +41,18 @@ export function phoneDisplay(e164: string | null) {
 export function pkr(amount: number | null | undefined) {
   return amount == null ? "" : `Rs ${amount.toLocaleString("en-PK")}`;
 }
+
+/** "2026-12-01" -> "1 Dec 2026" (a calendar date, no time zone involved). */
+export function dayLabel(date: string, opts: { year?: boolean } = {}) {
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    ...(opts.year === false ? {} : { year: "numeric" }),
+    timeZone: "UTC",
+  }).format(new Date(`${date}T00:00:00Z`));
+}
+
+/** "1 Dec – 31 Dec 2026", or "1 Dec 2026 – 30 Nov 2027" across years. */
+export function periodLabel(start: string, end: string) {
+  return start.slice(0, 4) === end.slice(0, 4) ? `${dayLabel(start, { year: false })} – ${dayLabel(end)}` : `${dayLabel(start)} – ${dayLabel(end)}`;
+}

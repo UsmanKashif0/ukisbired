@@ -6,14 +6,15 @@
  *     unsent messages are stopped;
  *   - all their action links stop working;
  *   - the text and phone number of messages sent to them are erased;
+ *   - notes on their payments are erased (they may hold names or numbers);
  *   - their name becomes "Deleted customer" and their phone number is removed.
  *
- * What stays: anonymous booking rows (date, service, status), so the reports
- * (bookings, no-show rate, …) remain correct. Nothing identifies the person.
+ * What stays: anonymous booking, membership and payment rows (dates, amounts,
+ * status), so the reports (bookings, no-shows, revenue, …) remain correct. Nothing identifies the person.
  */
 import { and, eq, gt, inArray } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
-import { actionTokens, bookingItems, bookings, customers, messageLog, scheduledMessages } from "@/lib/db/schema";
+import { actionTokens, bookingItems, bookings, customers, messageLog, payments, scheduledMessages } from "@/lib/db/schema";
 import { SettingsError } from "@/lib/settings/errors";
 
 export const DELETED_NAME = "Deleted customer";
@@ -54,6 +55,7 @@ export async function deleteCustomerData(db: Db, businessId: string, customerId:
 
     // 3. Erase message contents and phone numbers.
     await tx.update(messageLog).set({ body: null, toPhone: null }).where(eq(messageLog.customerId, customerId));
+    await tx.update(payments).set({ note: null }).where(eq(payments.customerId, customerId));
 
     // 4. Anonymise the customer.
     await tx

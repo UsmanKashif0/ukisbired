@@ -162,7 +162,9 @@ describe("listing members", () => {
     await add("Zara Ali", "03004444444"); // no membership
 
     const counts = await memberCounts(testDb, business, NOW);
-    expect(counts).toEqual({ active: 1, ending_soon: 1, expired: 1, none: 1 });
+    // Nobody has paid: Ayesha's month started 27 days ago and Usman also missed his renewal.
+    expect(counts).toEqual({ active: 1, ending_soon: 1, expired: 1, none: 1, overdue: 2, overduePkr: 15000 });
+    expect((await listMembers(testDb, business, { filter: "overdue", now: NOW })).map((r) => r.name)).toEqual(["Ayesha Noor", "Usman Tariq"]);
 
     expect((await listMembers(testDb, business, { filter: "expired", now: NOW })).map((r) => r.name)).toEqual(["Usman Tariq"]);
     expect((await listMembers(testDb, business, { query: "ay", now: NOW })).map((r) => r.name)).toEqual(["Ayesha Noor"]);
@@ -193,7 +195,7 @@ describe("listing members", () => {
         pricePkr: 5000,
       })),
     );
-    expect(await memberCounts(testDb, business, NOW)).toEqual({ active: 20, ending_soon: 0, expired: 0, none: 500 });
+    expect(await memberCounts(testDb, business, NOW)).toEqual({ active: 20, ending_soon: 0, expired: 0, none: 500, overdue: 20, overduePkr: 100000 });
     expect(await listMembers(testDb, business, { filter: "active", now: NOW })).toHaveLength(20);
     expect(await listMembers(testDb, business, { filter: "none", limit: 50, now: NOW })).toHaveLength(50);
   });

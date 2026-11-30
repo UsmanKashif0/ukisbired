@@ -10,6 +10,7 @@ import { dateAndTime, phoneDisplay } from "@/lib/format";
 import { desc, eq } from "drizzle-orm";
 import { messageLog } from "@/lib/db/schema";
 import { DeleteCustomerButton } from "./delete-customer-button";
+import { MembershipPanel } from "./membership-panel";
 import { OptOutButton } from "./opt-out-button";
 import { RenameForm } from "./rename-form";
 
@@ -37,6 +38,8 @@ export default async function CustomerPage({ params }: PageProps<"/dashboard/cus
       />
 
       <div className="space-y-4">
+        <MembershipPanel db={getDb()} business={business} customerId={customer.id} canPay={!customer.deletedAt} />
+
         <Card>
           <div className="flex flex-wrap items-center gap-2">
             <NoShowFlag count={stats.noShows} />

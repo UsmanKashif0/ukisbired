@@ -1,6 +1,6 @@
 /** Membership maths: period end dates and member status. Pure – no database. */
 import { describe, expect, it } from "vitest";
-import { memberStatus, periodEnd, type Membership } from "@/lib/members/memberships";
+import { allocatePayments, feeStatus, memberStatus, paidByMembership, periodEnd, type Membership } from "@/lib/members/status";
 
 describe("periodEnd", () => {
   it("ends the day before the same date next month", () => {
@@ -30,8 +30,10 @@ describe("periodEnd", () => {
   });
 });
 
-const m = (startsOn: string, endsOn: string, status: "active" | "cancelled" = "active") =>
-  ({ id: `${startsOn}-${status}`, startsOn, endsOn, status }) as Membership;
+const m = (startsOn: string, endsOn: string, status: "active" | "cancelled" = "active", pricePkr = 5000) =>
+  ({ id: `${startsOn}-${status}`, startsOn, endsOn, status, pricePkr }) as Membership;
+/** Payments as {membershipId: amount}. */
+const paid = (entries: [Membership, number][]) => new Map(entries.map(([mm, amount]) => [mm.id, amount]));
 
 describe("memberStatus", () => {
   const today = "2026-11-29";
@@ -59,5 +61,83 @@ describe("memberStatus", () => {
   it("ignores cancelled memberships", () => {
     expect(memberStatus([m("2026-11-15", "2026-12-14", "cancelled")], today).state).toBe("none");
     expect(memberStatus([m("2026-11-01", "2026-11-28"), m("2026-11-29", "2026-12-28", "cancelled")], today).state).toBe("expired");
+  });
+});
+
+describe("paidByMembership", () => {
+  it("adds up payments per membership, skipping voided and unlinked ones", () => {
+    const map = paidByMembership([
+      { membershipId: "a", amountPkr: 3000, voidedAt: null },
+      { membershipId: "a", amountPkr: 2000, voidedAt: null },
+      { membershipId: "a", amountPkr: 9999, voidedAt: new Date() },
+      { membershipId: null, amountPkr: 500, voidedAt: null },
+    ]);
+    expect(map).toEqual(new Map([["a", 5000]]));
+  });
+});
+
+describe("allocatePayments", () => {
+  const nov = m("2026-11-01", "2026-11-30");
+  const dec = m("2026-12-01", "2026-12-31");
+  it("one payment can settle several unpaid months, oldest first", () => {
+    expect(allocatePayments([nov, dec], paid([[dec, 10000]]))).toMatchObject({ balancePkr: 0, firstUnpaid: null });
+    const part = allocatePayments([nov, dec], paid([[dec, 7000]]));
+    expect(part.balancePkr).toBe(3000);
+    expect(part.firstUnpaid?.startsOn).toBe("2026-12-01");
+  });
+  it("money paid for a cancelled period still counts as credit", () => {
+    const wrong = m("2026-11-01", "2026-11-30", "cancelled");
+    expect(allocatePayments([wrong, dec], paid([[wrong, 5000]]))).toMatchObject({ balancePkr: 0, creditPkr: 0 });
+  });
+  it("keeps overpayment as credit", () => {
+    expect(allocatePayments([nov], paid([[nov, 6000]]))).toMatchObject({ balancePkr: 0, creditPkr: 1000 });
+  });
+});
+
+describe("feeStatus", () => {
+  const today = "2026-11-29";
+  it("fully paid = paid", () => {
+    const cur = m("2026-11-15", "2026-12-14");
+    expect(feeStatus([cur], paid([[cur, 5000]]), today)).toMatchObject({ state: "paid", totalPkr: 0, dueSince: null });
+  });
+  it("no memberships = nothing owed", () => {
+    expect(feeStatus([], new Map(), today).state).toBe("paid");
+  });
+  it("unpaid is due from the start date, overdue 3 days later", () => {
+    const started = (d: string) => m(d, "2026-12-30");
+    expect(feeStatus([started("2026-11-29")], new Map(), today)).toMatchObject({ state: "due", totalPkr: 5000, dueSince: "2026-11-29" });
+    expect(feeStatus([started("2026-11-27")], new Map(), today).state).toBe("due"); // 2 days
+    expect(feeStatus([started("2026-11-26")], new Map(), today).state).toBe("overdue"); // 3 days
+  });
+  it("part payment leaves the rest due", () => {
+    const cur = m("2026-11-20", "2026-12-19");
+    expect(feeStatus([cur], paid([[cur, 2000]]), today)).toMatchObject({ state: "overdue", balancePkr: 3000, totalPkr: 3000 });
+  });
+  it("not renewing: due the day after the last day, overdue 3 days after that", () => {
+    const ended = (end: string) => m("2026-10-01", end);
+    const pay = (mm: Membership) => paid([[mm, 5000]]);
+    const a = ended("2026-11-28"); // expired today
+    expect(feeStatus([a], pay(a), today)).toMatchObject({ state: "due", renewalPkr: 5000, dueSince: "2026-11-29" });
+    const b = ended("2026-11-26"); // due 27th, 2 days ago
+    expect(feeStatus([b], pay(b), today).state).toBe("due");
+    const c = ended("2026-11-25"); // due 26th, 3 days ago
+    expect(feeStatus([c], pay(c), today).state).toBe("overdue");
+  });
+  it("stops counting a non-renewal as overdue after 30 days (they've probably left)", () => {
+    const old = m("2026-09-01", "2026-10-30"); // 30 days ago
+    expect(feeStatus([old], paid([[old, 5000]]), today).state).toBe("overdue");
+    const older = m("2026-09-01", "2026-10-29"); // 31 days ago
+    expect(feeStatus([older], paid([[older, 5000]]), today).state).toBe("paid");
+    // ...but money actually owed never expires.
+    expect(feeStatus([older], new Map(), today)).toMatchObject({ state: "overdue", balancePkr: 5000, renewalPkr: 0 });
+  });
+  it("adds an unpaid balance and a missed renewal together", () => {
+    const old = m("2026-10-01", "2026-10-31");
+    expect(feeStatus([old], paid([[old, 3000]]), today)).toMatchObject({ state: "overdue", balancePkr: 2000, renewalPkr: 5000, totalPkr: 7000, dueSince: "2026-10-01" });
+  });
+  it("a renewal paid in advance means nothing is owed", () => {
+    const cur = m("2026-11-01", "2026-11-30");
+    const next = m("2026-12-01", "2026-12-31");
+    expect(feeStatus([cur, next], paid([[cur, 5000], [next, 5000]]), today).state).toBe("paid");
   });
 });
