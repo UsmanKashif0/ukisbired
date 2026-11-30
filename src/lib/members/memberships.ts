@@ -16,7 +16,7 @@
  *   (1 Jan + 1 month -> ends 31 Jan). If that date doesn't exist (31 Jan + 1
  *   month), it ends on the last day of that month (28/29 Feb) – see periodEnd.
  */
-import { and, asc, desc, eq, ilike, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, isNull, or } from "drizzle-orm";
 import type { Db, DbOrTx } from "@/lib/db/client";
 import { customers, membershipPlans, memberships } from "@/lib/db/schema";
 import { findOrCreateCustomer } from "@/lib/booking/customers";
@@ -251,41 +251,57 @@ export async function membershipsOf(db: DbOrTx, businessId: string, customerId: 
 
 /**
  * Members with their status. `filter` narrows to one state; `query` searches
- * by name or phone (any format, even partial).
+ * by name or phone (any format, even partial). `limit` caps how many rows come
+ * back for display – it's applied AFTER filtering, so "expired" really means
+ * every expired member, however big the gym is.
  */
 export async function listMembers(
   db: DbOrTx,
   business: { id: string; timezone: string },
-  opts: { filter?: MemberState | "all"; query?: string; now?: Date } = {},
+  opts: { filter?: MemberState | "all"; query?: string; limit?: number; now?: Date } = {},
 ): Promise<MemberRow[]> {
   const today = localToday(business.timezone, opts.now);
   const conditions = [eq(customers.businessId, business.id), isNull(customers.deletedAt)];
-  const q = (opts.query ?? "").trim();
+  const q = (opts.query ?? "").trim().slice(0, 80);
   if (q) {
     const escaped = q.replace(/[%_\\]/g, (ch) => `\\${ch}`);
     const matchers = [ilike(customers.name, `%${escaped}%`)];
-    const digits = q.replace(/\D/g, "");
-    if (digits.length >= 3) matchers.push(ilike(customers.phone, `%${digits.replace(/^(0092|92|0)/, "")}%`));
+    // Phone numbers are stored as +923001234567, so drop a leading 0 / 92 / 0092
+    // from what was typed. Only search by phone if 3+ digits are left, so "923"
+    // doesn't match everyone with a 3 in their number.
+    const digits = q.replace(/\D/g, "").replace(/^(0092|92|0)/, "");
+    if (digits.length >= 3) matchers.push(ilike(customers.phone, `%${digits}%`));
     conditions.push(or(...matchers)!);
   }
+  // Light columns only, so even a gym with thousands of members is quick.
   const people = await db
     .select({ id: customers.id, name: customers.name, phone: customers.phone })
     .from(customers)
     .where(and(...conditions))
-    .orderBy(asc(customers.name))
-    .limit(500);
+    .orderBy(asc(customers.name));
   if (people.length === 0) return [];
 
+  // All the gym's live memberships (cancelled ones don't affect status).
   const rows = await db
     .select()
     .from(memberships)
-    .where(and(eq(memberships.businessId, business.id), inArray(memberships.customerId, people.map((p) => p.id))));
+    .where(and(eq(memberships.businessId, business.id), eq(memberships.status, "active")));
   const byMember = new Map<string, Membership[]>();
-  for (const m of rows) byMember.set(m.customerId, [...(byMember.get(m.customerId) ?? []), m]);
+  for (const m of rows) {
+    const list = byMember.get(m.customerId);
+    if (list) list.push(m);
+    else byMember.set(m.customerId, [m]);
+  }
 
-  const all = people.map((p) => ({ ...p, status: memberStatus(byMember.get(p.id) ?? [], today) }));
   const filter = opts.filter ?? "all";
-  return filter === "all" ? all : all.filter((m) => m.status.state === filter);
+  const result: MemberRow[] = [];
+  for (const p of people) {
+    const status = memberStatus(byMember.get(p.id) ?? [], today);
+    if (filter !== "all" && status.state !== filter) continue;
+    result.push({ ...p, status });
+    if (opts.limit && result.length >= opts.limit) break;
+  }
+  return result;
 }
 
 /** Counts for the dashboard: active, ending soon (≤3 days), expired, no membership. */

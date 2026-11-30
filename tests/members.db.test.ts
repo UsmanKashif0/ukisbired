@@ -1,7 +1,7 @@
 /** Members, plans and memberships against a real database. */
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { customers, membershipPlans } from "@/lib/db/schema";
+import { customers, membershipPlans, memberships } from "@/lib/db/schema";
 import {
   addMember,
   cancelMembership,
@@ -168,6 +168,34 @@ describe("listing members", () => {
     expect((await listMembers(testDb, business, { query: "ay", now: NOW })).map((r) => r.name)).toEqual(["Ayesha Noor"]);
     expect((await listMembers(testDb, business, { query: "0300-3333", now: NOW })).map((r) => r.name)).toEqual(["Usman Tariq"]);
     expect((await listMembers(testDb, business, { query: "100%", now: NOW }))).toEqual([]);
+    // "923" is just the country code + one digit: it must not match everyone.
+    expect(await listMembers(testDb, business, { query: "923", now: NOW })).toEqual([]);
+    expect((await listMembers(testDb, business, { query: "+92 300 444", now: NOW })).map((r) => r.name)).toEqual(["Zara Ali"]);
+  });
+
+  it("counts and filters every member in a big gym (no hidden cut-off)", async () => {
+    const { business, monthly } = await setup();
+    const people = Array.from({ length: 520 }, (_, i) => ({
+      businessId: business.id,
+      name: `Member ${String(i).padStart(3, "0")}`,
+      phone: `+9230099${String(i).padStart(5, "0")}`,
+    }));
+    const inserted = await testDb.insert(customers).values(people).returning({ id: customers.id });
+    // The last 20 by name have a current membership.
+    await testDb.insert(memberships).values(
+      inserted.slice(500).map((c) => ({
+        businessId: business.id,
+        customerId: c.id,
+        planId: monthly.id,
+        planName: "Monthly",
+        startsOn: "2026-11-15",
+        endsOn: "2026-12-14",
+        pricePkr: 5000,
+      })),
+    );
+    expect(await memberCounts(testDb, business, NOW)).toEqual({ active: 20, ending_soon: 0, expired: 0, none: 500 });
+    expect(await listMembers(testDb, business, { filter: "active", now: NOW })).toHaveLength(20);
+    expect(await listMembers(testDb, business, { filter: "none", limit: 50, now: NOW })).toHaveLength(50);
   });
 
   it("never shows another gym's members", async () => {
