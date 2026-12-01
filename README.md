@@ -3,8 +3,8 @@
 **Membership, payments, check-in and personal training system for gyms in Pakistan.**
 
 > 🏋️ Gym version in progress. Done so far: membership plans (including couple plans), discounts,
-> tax, payments and receipts, check-ins, and personal training bookings. Coming next: staff logins,
-> a Finance section, a simpler dashboard and membership reminders. The earlier clinic/salon/gym version is kept on the
+> tax, payments and receipts, check-ins, personal training bookings and employee logins. Coming
+> next: a Finance section, a simpler dashboard and membership reminders. The earlier clinic/salon/gym version is kept on the
 > `v1-multi-business` branch.
 
 Small businesses take bookings by phone, WhatsApp and Instagram, write them in a notebook, and
@@ -102,9 +102,22 @@ It's designed for phones:
 
 Customers with 2 or more no-shows get a ⚠ warning. They are only flagged, never blocked.
 
-**Login security:** there is one login per business. Passwords are stored as scrypt hashes, and
-the login cookie is `httpOnly` and lasts 30 days. Logging out ends the session straight away.
-After 10 wrong passwords in 15 minutes, that email is locked out for 15 minutes.
+**Logins:** each gym has one **owner** login, and the owner can create a login for each employee
+under **👥 Employees** (top bar).
+
+| | Owner | Employee |
+|---|---|---|
+| Check in, add members, record payments and renewals, book personal training, send reminders | ✓ | ✓ |
+| Settings (plans, fees, tax, trainers, messages), Reports, Employees | ✓ | ✕ |
+| Give or change discounts, void payments, delete a member's data | ✓ | ✕ |
+
+Employees renew members with their saved discount as it is. Owner-only pages and actions are
+checked on the server, not just hidden. Switching an employee's login off, or giving them a new
+password, signs them out on every device straight away. Logins are never deleted.
+
+**Login security:** passwords are stored as scrypt hashes, and the login cookie is `httpOnly` and
+lasts 30 days. Logging out ends the session straight away. After 10 wrong passwords in 15 minutes,
+that email is locked out for 15 minutes.
 
 ## Settings (⚙ in the top bar)
 

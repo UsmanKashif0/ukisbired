@@ -3,13 +3,13 @@ import { asc, eq } from "drizzle-orm";
 import Link from "next/link";
 import { BackLink } from "@/components/back-link";
 import { Card, EmptyState, PageTitle } from "@/components/ui";
-import { requireAdmin } from "@/lib/auth/current";
+import { requireOwner } from "@/lib/auth/current";
 import { getDb } from "@/lib/db/client";
 import { resourceServices, resources, workingHours } from "@/lib/db/schema";
 import { AddStaffForm } from "./add-staff-form";
 
 export default async function StaffListPage() {
-  const { business } = await requireAdmin();
+  const { business } = await requireOwner();
   const db = getDb();
   const [people, links, hours] = await Promise.all([
     db.select().from(resources).where(eq(resources.businessId, business.id)).orderBy(asc(resources.sortOrder), asc(resources.name)),

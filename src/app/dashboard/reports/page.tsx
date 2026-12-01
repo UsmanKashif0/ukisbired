@@ -4,7 +4,7 @@
  */
 import Link from "next/link";
 import { Card, PageTitle } from "@/components/ui";
-import { requireAdmin } from "@/lib/auth/current";
+import { requireOwner } from "@/lib/auth/current";
 import { getDb } from "@/lib/db/client";
 import { pkr } from "@/lib/format";
 import { RANGE_PRESETS, getReport, rangeFor, type PeriodTotals, type RangePreset } from "@/lib/reports/report";
@@ -38,7 +38,7 @@ function StatTile(props: { label: string; value: string; detail: string; delta: 
 }
 
 export default async function ReportsPage({ searchParams }: PageProps<"/dashboard/reports">) {
-  const { business } = await requireAdmin();
+  const { business } = await requireOwner();
   const params = await searchParams;
   const preset = (RANGE_PRESETS.some((p) => p.key === params.range) ? params.range : "30d") as RangePreset;
   const tz = business.timezone;

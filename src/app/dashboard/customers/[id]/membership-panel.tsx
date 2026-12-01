@@ -8,6 +8,7 @@ import type { DbOrTx } from "@/lib/db/client";
 import { dayLabel, periodLabel, pkr } from "@/lib/format";
 import { groupMembers, memberStatus, membershipsOf, type FeeStatus, type MemberStatus } from "@/lib/members/memberships";
 import { DiscountForm } from "./discount-form";
+import { discountLabel } from "@/lib/members/pricing";
 import { checkInHistory } from "@/lib/members/checkins";
 import { METHOD_LABELS, memberFees, paymentsOf } from "@/lib/members/payments";
 import { localToday } from "@/lib/time";
@@ -50,6 +51,8 @@ export async function MembershipPanel(props: {
   business: { id: string; timezone: string };
   customerId: string;
   canPay: boolean;
+  /** Only the owner gives or changes discounts. */
+  canEditDiscount: boolean;
   savedDiscount: { kind: "percent" | "amount"; value: number; reason: string | null } | null;
 }) {
   const { db, business, customerId } = props;
@@ -80,7 +83,16 @@ export async function MembershipPanel(props: {
           <p className="text-sm text-slate-600">{shared(status.current.groupId, status.current.pricePkr).replace(/^ · /, "Shared plan ")}</p>
         )}
         <FeeLine fee={fee} />
-        {props.canPay && <DiscountForm customerId={customerId} saved={props.savedDiscount} />}
+        {props.canEditDiscount ? (
+          <DiscountForm customerId={customerId} saved={props.savedDiscount} />
+        ) : (
+          props.savedDiscount && (
+            <p className="text-sm font-medium text-teal-800">
+              Discount: {discountLabel(props.savedDiscount)}
+              {props.savedDiscount.reason ? ` (${props.savedDiscount.reason})` : ""}
+            </p>
+          )
+        )}
       </div>
       {props.canPay && (
         <LinkButton href={`/dashboard/members/${customerId}/pay`} className="w-full">

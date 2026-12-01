@@ -17,7 +17,7 @@ The full definitions are in [`src/lib/db/schema.ts`](../src/lib/db/schema.ts), w
 | Table | What it holds |
 |---|---|
 | `businesses` | One row per client. Its booking-link name (`slug`), type (always gym), time zone, minimum booking notice, how far ahead people can book, messaging mode, and tax rate on memberships (`tax_rate_bp`: 1600 = 16%). |
-| `admin_users` | The **one** login for each business. Passwords are stored only as a scrypt hash, never as the password itself. |
+| `admin_users` | Logins. Each business has exactly **one** `owner` (the database enforces this) and any number of `staff` (employee) logins, each with a name, an on/off switch and the last sign-in time. Passwords are stored only as a scrypt hash, never as the password itself. |
 | `admin_sessions` | Who is logged in. Only a hash of each login cookie is stored. |
 | `resources` | Trainers who run personal training sessions. |
 | `services` | The kinds of personal training that can be booked, with a duration and price. `bookable_online = false` hides it from the public page (staff book it). |

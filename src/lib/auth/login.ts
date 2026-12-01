@@ -39,7 +39,10 @@ export async function login(
   const [admin] = await db.select().from(adminUsers).where(eq(adminUsers.email, email));
   const valid = await verifyPassword(password, admin?.passwordHash ?? (await getDummyHash()));
   if (!admin || !valid) return { ok: false, error: WRONG };
+  // Only said AFTER the password is right, so it reveals nothing to a guesser.
+  if (!admin.active) return { ok: false, error: "This login has been switched off. Please ask the gym owner." };
 
   const session = await createSession(db, admin.id, now);
+  await db.update(adminUsers).set({ lastLoginAt: now }).where(eq(adminUsers.id, admin.id));
   return { ok: true, ...session };
 }

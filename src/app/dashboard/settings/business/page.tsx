@@ -1,10 +1,10 @@
 import { BackLink } from "@/components/back-link";
 import { Card, PageTitle } from "@/components/ui";
-import { requireAdmin } from "@/lib/auth/current";
+import { requireOwner } from "@/lib/auth/current";
 import { BusinessForm } from "./business-form";
 
 export default async function BusinessSettingsPage() {
-  const { business } = await requireAdmin();
+  const { business } = await requireOwner();
   return (
     <>
       <BackLink href="/dashboard/settings" label="Settings" />

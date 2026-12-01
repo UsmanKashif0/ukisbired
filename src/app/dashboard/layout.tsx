@@ -12,7 +12,8 @@ import { logoutAction } from "./actions";
 export const metadata: Metadata = { title: "Dashboard – Bookings & Reminders" };
 
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
-  const { business } = await requireAdmin();
+  const { business, admin } = await requireAdmin();
+  const owner = admin.role === "owner";
 
   return (
     <div className="flex min-h-full flex-1 flex-col">
@@ -20,12 +21,21 @@ export default async function DashboardLayout({ children }: { children: ReactNod
         <div className="mx-auto flex h-12 max-w-3xl items-center justify-between px-4">
           <span className="truncate font-semibold text-slate-900">{business.name}</span>
           <div className="flex items-center">
-            <Link href="/dashboard/reports" aria-label="Reports" className="flex min-h-11 items-center px-2 text-sm text-slate-600 hover:text-slate-900">
-              📊<span className="ml-1 hidden sm:inline">Reports</span>
-            </Link>
-            <Link href="/dashboard/settings" aria-label="Settings" className="flex min-h-11 items-center px-2 text-sm text-slate-600 hover:text-slate-900">
-              ⚙<span className="ml-1 hidden sm:inline">Settings</span>
-            </Link>
+            {owner ? (
+              <>
+                <Link href="/dashboard/reports" aria-label="Reports" className="flex min-h-11 items-center px-2 text-sm text-slate-600 hover:text-slate-900">
+                  📊<span className="ml-1 hidden sm:inline">Reports</span>
+                </Link>
+                <Link href="/dashboard/employees" aria-label="Employees" className="flex min-h-11 items-center px-2 text-sm text-slate-600 hover:text-slate-900">
+                  👥<span className="ml-1 hidden sm:inline">Employees</span>
+                </Link>
+                <Link href="/dashboard/settings" aria-label="Settings" className="flex min-h-11 items-center px-2 text-sm text-slate-600 hover:text-slate-900">
+                  ⚙<span className="ml-1 hidden sm:inline">Settings</span>
+                </Link>
+              </>
+            ) : (
+              <span className="max-w-32 truncate px-2 text-sm text-slate-500">{admin.name ?? admin.email}</span>
+            )}
             <form action={logoutAction}>
               <button type="submit" className="min-h-11 px-2 text-sm text-slate-500 hover:text-slate-800">
                 Log out

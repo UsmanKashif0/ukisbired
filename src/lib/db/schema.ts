@@ -114,16 +114,31 @@ export const businesses = pgTable("businesses", {
 }, (t) => [check("businesses_tax_rate", sql`${t.taxRateBp} BETWEEN 0 AND 10000`)]);
 
 // ---------------------------------------------------------------------------
-// admin_users + admin_sessions: the ONE login per business
+// admin_users + admin_sessions: logins. Each gym has ONE owner, plus any
+// number of employee logins the owner creates (role "staff").
 // ---------------------------------------------------------------------------
+
+/** owner = everything; staff = front desk only (no Settings, Reports, Finance, discounts or voids). */
+export const userRole = pgEnum("user_role", ["owner", "staff"]);
+
 export const adminUsers = pgTable("admin_users", {
   id: id(),
   businessId: businessId(),
   email: text("email").notNull().unique(),
   /** Never the real password: a salted scrypt hash (see src/lib/auth/password.ts). */
   passwordHash: text("password_hash").notNull(),
+  role: userRole("role").notNull().default("owner"),
+  /** Shown in the Employees list and the top bar, e.g. "Ahmed (front desk)". */
+  name: text("name"),
+  /** Switched off by the owner (e.g. the employee left): can't log in. Never deleted. */
+  active: boolean("active").notNull().default(true),
+  lastLoginAt: ts("last_login_at"),
   createdAt: createdAt(),
-});
+}, (t) => [
+  // Exactly one owner per gym (employees are unlimited).
+  uniqueIndex("admin_users_one_owner_uq").on(t.businessId).where(sql`${t.role} = 'owner'`),
+  index("admin_users_business_idx").on(t.businessId),
+]);
 
 export const adminSessions = pgTable(
   "admin_sessions",

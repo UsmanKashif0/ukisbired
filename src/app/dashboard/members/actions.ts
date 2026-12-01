@@ -5,7 +5,8 @@
  */
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { runAction } from "@/lib/actions";
+import { OWNER_ONLY_MESSAGE, runAction } from "@/lib/actions";
+import { SettingsError } from "@/lib/settings/errors";
 import { getDb } from "@/lib/db/client";
 import { checkIn, undoCheckIn } from "@/lib/members/checkins";
 import type { Warning } from "@/lib/members/checkins-shared";
@@ -15,6 +16,8 @@ import { PAYMENT_METHODS, recordPayment, voidPayment } from "@/lib/members/payme
 const uuid = z.string().uuid();
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const refresh = () => revalidatePath("/dashboard", "layout");
+/** Employees get "Only the gym owner can do this" (see runAction). */
+const OWNER_ONLY = { ownerOnly: true };
 
 export async function addMemberAction(input: { name: string; phone: string }) {
   return runAction(async ({ business }) => {
@@ -38,11 +41,14 @@ const paymentSchema = z.object({
 });
 
 export async function recordPaymentAction(customerId: string, input: z.input<typeof paymentSchema>) {
-  return runAction(async ({ business }) => {
+  return runAction(async ({ business, admin }) => {
+    const parsed = paymentSchema.parse(input);
+    // Employees use the member's saved discount as it is; only the owner changes discounts.
+    if (admin.role !== "owner" && parsed.discount !== undefined) throw new SettingsError(OWNER_ONLY_MESSAGE);
     const { payment, membership } = await recordPayment(getDb(), {
       businessId: business.id,
       customerId: uuid.parse(customerId),
-      ...paymentSchema.parse(input),
+      ...parsed,
       timezone: business.timezone,
     });
     refresh();
@@ -55,7 +61,7 @@ export async function voidPaymentAction(paymentId: string) {
     await voidPayment(getDb(), business.id, uuid.parse(paymentId));
     refresh();
     return null;
-  });
+  }, OWNER_ONLY);
 }
 
 /** What the check-in screen shows after a tap (plain data, safe to send to the browser). */
@@ -109,5 +115,5 @@ export async function setMemberDiscountAction(customerId: string, input: { kind:
     await setMemberDiscount(getDb(), business.id, uuid.parse(customerId), parsed);
     refresh();
     return null;
-  });
+  }, OWNER_ONLY);
 }

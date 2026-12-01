@@ -7,6 +7,7 @@
  *      admin_sessions, and put the token itself in an httpOnly cookie.
  *   3. On every request we hash the cookie value and look it up.
  * Logging out deletes the row, so the cookie stops working immediately.
+ * A login the owner has switched off stops working on the very next request.
  */
 import { and, eq, gt } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";
@@ -22,9 +23,11 @@ export async function createSession(db: DbOrTx, adminUserId: string, now = new D
   return { token, expiresAt };
 }
 
+export type Role = "owner" | "staff";
+
 export interface SessionInfo {
   sessionId: string;
-  admin: { id: string; email: string };
+  admin: { id: string; email: string; name: string | null; role: Role };
   business: typeof businesses.$inferSelect;
 }
 
@@ -36,14 +39,20 @@ export async function findSession(db: DbOrTx, token: string | undefined, now = n
       sessionId: adminSessions.id,
       adminId: adminUsers.id,
       email: adminUsers.email,
+      name: adminUsers.name,
+      role: adminUsers.role,
       business: businesses,
     })
     .from(adminSessions)
     .innerJoin(adminUsers, eq(adminUsers.id, adminSessions.adminUserId))
     .innerJoin(businesses, eq(businesses.id, adminUsers.businessId))
-    .where(and(eq(adminSessions.tokenHash, sha256(token)), gt(adminSessions.expiresAt, now)));
+    .where(and(eq(adminSessions.tokenHash, sha256(token)), gt(adminSessions.expiresAt, now), eq(adminUsers.active, true)));
   if (!row) return null;
-  return { sessionId: row.sessionId, admin: { id: row.adminId, email: row.email }, business: row.business };
+  return {
+    sessionId: row.sessionId,
+    admin: { id: row.adminId, email: row.email, name: row.name, role: row.role },
+    business: row.business,
+  };
 }
 
 export async function deleteSession(db: DbOrTx, token: string | undefined) {

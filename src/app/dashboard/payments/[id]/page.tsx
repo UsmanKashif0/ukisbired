@@ -13,7 +13,7 @@ import { taxLabel } from "@/lib/members/pricing";
 import { PrintButton, VoidPaymentButton } from "./receipt-actions";
 
 export default async function ReceiptPage({ params, searchParams }: PageProps<"/dashboard/payments/[id]">) {
-  const { business } = await requireAdmin();
+  const { business, admin } = await requireAdmin();
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const receipt = await getReceipt(getDb(), business.id, id);
@@ -115,7 +115,7 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
 
       <div className="mt-4 space-y-3 print:hidden">
         <PrintButton />
-        {!voided && <VoidPaymentButton paymentId={payment.id} />}
+        {!voided && admin.role === "owner" && <VoidPaymentButton paymentId={payment.id} />}
       </div>
     </>
   );

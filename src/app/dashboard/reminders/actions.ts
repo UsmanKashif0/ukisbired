@@ -11,6 +11,8 @@ import { resetTemplate, saveTemplate, setCustomerOptOut, setMessagingMode, setRe
 
 const uuid = z.string().uuid();
 const refresh = () => revalidatePath("/dashboard", "layout");
+/** Employees get "Only the gym owner can do this" (see runAction). */
+const OWNER_ONLY = { ownerOnly: true };
 
 /** Returns the wa.me link to open; the message is marked as sent and logged. */
 export async function sendViaWhatsAppAction(messageId: string) {
@@ -42,7 +44,7 @@ export async function saveTemplateAction(key: string, body: string) {
     await saveTemplate(getDb(), business.id, z.string().max(40).parse(key), z.string().max(2000).parse(body));
     refresh();
     return null;
-  });
+  }, OWNER_ONLY);
 }
 
 export async function resetTemplateAction(key: string) {
@@ -50,7 +52,7 @@ export async function resetTemplateAction(key: string) {
     await resetTemplate(getDb(), business.id, z.string().max(40).parse(key));
     refresh();
     return null;
-  });
+  }, OWNER_ONLY);
 }
 
 export async function setReminderTimesAction(minutes: number[]) {
@@ -58,7 +60,7 @@ export async function setReminderTimesAction(minutes: number[]) {
     const result = await setReminderTimes(getDb(), business.id, z.array(z.number().int()).max(10).parse(minutes));
     refresh();
     return result;
-  });
+  }, OWNER_ONLY);
 }
 
 export async function setMessagingModeAction(mode: string) {
@@ -66,7 +68,7 @@ export async function setMessagingModeAction(mode: string) {
     await setMessagingMode(getDb(), business.id, z.enum(["click_to_send", "automated"]).parse(mode));
     refresh();
     return null;
-  });
+  }, OWNER_ONLY);
 }
 
 /** Privacy: erase a customer's personal data (keeps anonymous booking counts). */
@@ -75,5 +77,5 @@ export async function deleteCustomerAction(customerId: string) {
     const result = await deleteCustomerData(getDb(), business.id, uuid.parse(customerId));
     refresh();
     return result;
-  });
+  }, OWNER_ONLY);
 }

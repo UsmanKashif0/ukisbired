@@ -3,14 +3,14 @@ import { and, asc, eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { BackLink } from "@/components/back-link";
 import { Alert, Card, PageTitle } from "@/components/ui";
-import { requireAdmin } from "@/lib/auth/current";
+import { requireOwner } from "@/lib/auth/current";
 import { getDb } from "@/lib/db/client";
 import { resourceServices, resources, services, workingHours } from "@/lib/db/schema";
 import { minuteToHHMM } from "@/lib/time";
 import { HoursEditor, StaffDetailsForm, StaffServicesForm } from "./staff-forms";
 
 export default async function StaffPage({ params, searchParams }: PageProps<"/dashboard/settings/staff/[id]">) {
-  const { business } = await requireAdmin();
+  const { business } = await requireOwner();
   const { id } = await params;
   const isNew = (await searchParams).new === "1";
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();

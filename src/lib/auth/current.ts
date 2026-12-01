@@ -27,6 +27,18 @@ export async function requireAdmin(): Promise<SessionInfo> {
   return session;
 }
 
+/**
+ * For owner-only pages (Settings, Reports, Employees, Finance). An employee who
+ * opens one (e.g. from an old link) is sent back to the Today screen.
+ */
+export async function requireOwner(): Promise<SessionInfo> {
+  const session = await requireAdmin();
+  if (session.admin.role !== "owner") redirect("/dashboard?owner_only=1");
+  return session;
+}
+
+export const isOwner = (session: SessionInfo) => session.admin.role === "owner";
+
 export async function setSessionCookie(token: string, expiresAt: Date) {
   (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true, // JavaScript in the browser can't read it

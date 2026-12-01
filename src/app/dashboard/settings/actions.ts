@@ -18,6 +18,8 @@ import { addTimeOff, deleteTimeOff } from "@/lib/settings/time-off";
 
 const uuid = z.string().uuid();
 const refresh = () => revalidatePath("/dashboard", "layout");
+/** Employees get "Only the gym owner can do this" (see runAction). */
+const OWNER_ONLY = { ownerOnly: true };
 
 export async function saveBusinessAction(input: {
   name: string;
@@ -31,7 +33,7 @@ export async function saveBusinessAction(input: {
     await updateBusinessSettings(getDb(), business.id, input);
     refresh();
     return null;
-  });
+  }, OWNER_ONLY);
 }
 
 // --- Staff -----------------------------------------------------------------
@@ -41,7 +43,7 @@ export async function createStaffAction(input: { name: string; title?: string })
     const row = await createResource(getDb(), business.id, input);
     refresh();
     return { id: row.id };
-  });
+  }, OWNER_ONLY);
 }
 
 export async function updateStaffAction(id: string, input: { name: string; title?: string; active: boolean }) {
@@ -49,7 +51,7 @@ export async function updateStaffAction(id: string, input: { name: string; title
     const result = await updateResource(getDb(), business.id, uuid.parse(id), input);
     refresh();
     return result;
-  });
+  }, OWNER_ONLY);
 }
 
 export async function setStaffServicesAction(id: string, serviceIds: string[]) {
@@ -57,7 +59,7 @@ export async function setStaffServicesAction(id: string, serviceIds: string[]) {
     const result = await setResourceServices(getDb(), business.id, uuid.parse(id), z.array(uuid).parse(serviceIds));
     refresh();
     return result;
-  });
+  }, OWNER_ONLY);
 }
 
 export async function setHoursAction(id: string, ranges: { weekday: number; start: string; end: string }[]) {
@@ -69,7 +71,7 @@ export async function setHoursAction(id: string, ranges: { weekday: number; star
     const result = await setWorkingHours(getDb(), business.id, uuid.parse(id), parsed);
     refresh();
     return result;
-  });
+  }, OWNER_ONLY);
 }
 
 // --- Services --------------------------------------------------------------
@@ -87,7 +89,7 @@ export async function createServiceAction(input: z.input<typeof serviceSchema>) 
     const row = await createService(getDb(), business.id, serviceSchema.parse(input));
     refresh();
     return { id: row.id };
-  });
+  }, OWNER_ONLY);
 }
 
 export async function updateServiceAction(id: string, input: z.input<typeof serviceSchema>) {
@@ -95,7 +97,7 @@ export async function updateServiceAction(id: string, input: z.input<typeof serv
     await updateService(getDb(), business.id, uuid.parse(id), serviceSchema.parse(input));
     refresh();
     return null;
-  });
+  }, OWNER_ONLY);
 }
 
 // --- Time off --------------------------------------------------------------
@@ -124,7 +126,7 @@ export async function addTimeOffAction(input: {
     const { flagged } = await addTimeOff(getDb(), business.id, parsed);
     refresh();
     return { flagged };
-  });
+  }, OWNER_ONLY);
 }
 
 export async function deleteTimeOffAction(id: string) {
@@ -132,7 +134,7 @@ export async function deleteTimeOffAction(id: string) {
     const result = await deleteTimeOff(getDb(), business.id, uuid.parse(id));
     refresh();
     return result;
-  });
+  }, OWNER_ONLY);
 }
 
 // --- Needs attention -------------------------------------------------------
@@ -171,7 +173,7 @@ export async function createPlanAction(input: { name: string; durationMonths: nu
     const row = await createPlan(getDb(), business.id, planSchema.parse(input));
     refresh();
     return { id: row.id };
-  });
+  }, OWNER_ONLY);
 }
 
 export async function updatePlanAction(id: string, input: { name: string; durationMonths: number; pricePkr: number; people: number; active: boolean }) {
@@ -179,7 +181,7 @@ export async function updatePlanAction(id: string, input: { name: string; durati
     await updatePlan(getDb(), business.id, uuid.parse(id), planSchema.parse(input));
     refresh();
     return null;
-  });
+  }, OWNER_ONLY);
 }
 
 /** Tax on memberships, as a percentage ("16", "17.5", "0" = no tax). Future sales only. */
@@ -188,5 +190,5 @@ export async function setTaxRateAction(percent: string) {
     const bp = await setTaxRate(getDb(), business.id, z.string().max(10).parse(percent));
     refresh();
     return { taxRateBp: bp };
-  });
+  }, OWNER_ONLY);
 }

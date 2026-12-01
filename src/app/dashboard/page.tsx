@@ -17,6 +17,7 @@ import { localToday, localToUtc } from "@/lib/time";
 export default async function TodayPage({ searchParams }: PageProps<"/dashboard">) {
   const { business } = await requireAdmin();
   const params = await searchParams;
+  const ownerOnlyNotice = params.owner_only === "1";
   const tz = business.timezone;
   const now = new Date();
   const today = localToday(tz, now);
@@ -57,6 +58,11 @@ export default async function TodayPage({ searchParams }: PageProps<"/dashboard"
           </LinkButton>
         }
       />
+      {ownerOnlyNotice && (
+        <div className="mb-4">
+          <Alert tone="info">That page is for the gym owner only.</Alert>
+        </div>
+      )}
       <DateNav basePath="/dashboard" date={date} today={today} extraQuery={staffQuery} />
       {messagesDue > 0 && (
         <Link

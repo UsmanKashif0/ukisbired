@@ -50,6 +50,13 @@
       "when": 1796144416028,
       "tag": "0006_plans_discounts_tax",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796149667667,
+      "tag": "0007_employees",
+      "breakpoints": true
     }
   ]
 }

@@ -2,7 +2,7 @@
 import { and, asc, eq } from "drizzle-orm";
 import { BackLink } from "@/components/back-link";
 import { Card, EmptyState, PageTitle } from "@/components/ui";
-import { requireAdmin } from "@/lib/auth/current";
+import { requireOwner } from "@/lib/auth/current";
 import { getDb } from "@/lib/db/client";
 import { resources } from "@/lib/db/schema";
 import { dateAndTime } from "@/lib/format";
@@ -11,7 +11,7 @@ import { formatLocalDate, localToday, toLocalParts } from "@/lib/time";
 import { AddTimeOffForm, DeleteTimeOffButton } from "./time-off-forms";
 
 export default async function TimeOffPage() {
-  const { business } = await requireAdmin();
+  const { business } = await requireOwner();
   const tz = business.timezone;
   const db = getDb();
   const [list, staff] = await Promise.all([

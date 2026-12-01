@@ -50,6 +50,8 @@ export function PayForm(props: {
   balancePkr: number;
   savedDiscount: (Discount & { reason: string | null }) | null;
   taxRateBp: number;
+  /** Employees use the saved discount as it is; only the owner can change it. */
+  canChangeDiscount: boolean;
   today: string;
 }) {
   const { customerId, plans, coveredUntil, balancePkr, savedDiscount, taxRateBp, today } = props;
@@ -192,50 +194,54 @@ export function PayForm(props: {
             </div>
           )}
 
-          <div>
-            <Label>Discount</Label>
-            <div className="flex flex-wrap gap-2">
-              {savedDiscount && (
-                <button type="button" aria-pressed={discountMode === "saved"} onClick={() => setDiscountMode("saved")} className={chip(discountMode === "saved")}>
-                  Saved: {discountLabel(savedDiscount)}
+          {props.canChangeDiscount ? (
+            <div>
+              <Label>Discount</Label>
+              <div className="flex flex-wrap gap-2">
+                {savedDiscount && (
+                  <button type="button" aria-pressed={discountMode === "saved"} onClick={() => setDiscountMode("saved")} className={chip(discountMode === "saved")}>
+                    Saved: {discountLabel(savedDiscount)}
+                  </button>
+                )}
+                <button type="button" aria-pressed={discountMode === "none"} onClick={() => setDiscountMode("none")} className={chip(discountMode === "none")}>
+                  None
                 </button>
-              )}
-              <button type="button" aria-pressed={discountMode === "none"} onClick={() => setDiscountMode("none")} className={chip(discountMode === "none")}>
-                None
-              </button>
-              <button type="button" aria-pressed={discountMode === "custom"} onClick={() => setDiscountMode("custom")} className={chip(discountMode === "custom")}>
-                Other…
-              </button>
-            </div>
-            {discountMode === "custom" && (
-              <div className="mt-2 flex gap-2">
-                <div className="flex shrink-0 overflow-hidden rounded-lg ring-1 ring-slate-300">
-                  {(["percent", "amount"] as const).map((k) => (
-                    <button
-                      key={k}
-                      type="button"
-                      aria-pressed={custom.kind === k}
-                      onClick={() => setCustom((c) => ({ ...c, kind: k }))}
-                      className={`min-h-11 px-3 text-sm font-medium ${custom.kind === k ? "bg-teal-700 text-white" : "bg-white text-slate-700"}`}
-                    >
-                      {k === "percent" ? "%" : "Rs"}
-                    </button>
-                  ))}
-                </div>
-                <input
-                  aria-label="Discount"
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  max={custom.kind === "percent" ? 100 : undefined}
-                  value={custom.value}
-                  onChange={(e) => setCustom((c) => ({ ...c, value: e.target.value }))}
-                  placeholder={custom.kind === "percent" ? "e.g. 10" : "e.g. 500"}
-                  className={inputClass}
-                />
+                <button type="button" aria-pressed={discountMode === "custom"} onClick={() => setDiscountMode("custom")} className={chip(discountMode === "custom")}>
+                  Other…
+                </button>
               </div>
-            )}
-          </div>
+              {discountMode === "custom" && (
+                <div className="mt-2 flex gap-2">
+                  <div className="flex shrink-0 overflow-hidden rounded-lg ring-1 ring-slate-300">
+                    {(["percent", "amount"] as const).map((k) => (
+                      <button
+                        key={k}
+                        type="button"
+                        aria-pressed={custom.kind === k}
+                        onClick={() => setCustom((c) => ({ ...c, kind: k }))}
+                        className={`min-h-11 px-3 text-sm font-medium ${custom.kind === k ? "bg-teal-700 text-white" : "bg-white text-slate-700"}`}
+                      >
+                        {k === "percent" ? "%" : "Rs"}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    aria-label="Discount"
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={custom.kind === "percent" ? 100 : undefined}
+                    value={custom.value}
+                    onChange={(e) => setCustom((c) => ({ ...c, value: e.target.value }))}
+                    placeholder={custom.kind === "percent" ? "e.g. 10" : "e.g. 500"}
+                    className={inputClass}
+                  />
+                </div>
+              )}
+            </div>
+          ) : (
+            savedDiscount && <p className="text-sm text-teal-800">Discount: {discountLabel(savedDiscount)} (set by the owner)</p>
+          )}
 
           {!active && (
             <div>

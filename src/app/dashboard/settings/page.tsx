@@ -3,14 +3,14 @@ import Link from "next/link";
 import { ShareLink } from "@/components/share-link";
 import { Card, PageTitle } from "@/components/ui";
 import { env } from "@/lib/env";
-import { requireAdmin } from "@/lib/auth/current";
+import { requireOwner } from "@/lib/auth/current";
 import { getDb } from "@/lib/db/client";
 import { getCatalog } from "@/lib/dashboard/queries";
 import { listPlans } from "@/lib/members/memberships";
 import { listUpcomingTimeOff } from "@/lib/settings/time-off";
 
 export default async function SettingsPage() {
-  const { business } = await requireAdmin();
+  const { business } = await requireOwner();
   const db = getDb();
   const [catalog, offs, plans] = await Promise.all([
     getCatalog(db, business.id),

@@ -15,7 +15,8 @@ import { OptOutButton } from "./opt-out-button";
 import { RenameForm } from "./rename-form";
 
 export default async function CustomerPage({ params }: PageProps<"/dashboard/customers/[id]">) {
-  const { business } = await requireAdmin();
+  const { business, admin } = await requireAdmin();
+  const owner = admin.role === "owner";
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const profile = await getCustomerProfile(getDb(), business.id, id);
@@ -43,6 +44,7 @@ export default async function CustomerPage({ params }: PageProps<"/dashboard/cus
           business={business}
           customerId={customer.id}
           canPay={!customer.deletedAt}
+          canEditDiscount={owner && !customer.deletedAt}
           savedDiscount={
             customer.discountKind && customer.discountValue
               ? { kind: customer.discountKind as "percent" | "amount", value: customer.discountValue, reason: customer.discountReason }
@@ -74,7 +76,7 @@ export default async function CustomerPage({ params }: PageProps<"/dashboard/cus
           {customer.phone && <OptOutButton customerId={customer.id} optedOut={customer.optedOutAt !== null} />}
           {customer.deletedAt ? (
             <p className="mt-3 text-sm text-slate-500">This customer&apos;s personal data was deleted.</p>
-          ) : (
+          ) : !owner ? null : (
             <div className="mt-3 border-t border-slate-100 pt-2">
               <DeleteCustomerButton customerId={customer.id} upcoming={stats.upcoming} />
             </div>

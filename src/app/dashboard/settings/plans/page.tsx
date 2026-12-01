@@ -1,7 +1,7 @@
 /** MEMBERSHIP PLANS: the plans the gym sells (e.g. Monthly, Yearly). Tap a plan to edit it. */
 import { BackLink } from "@/components/back-link";
 import { Card, EmptyState, PageTitle } from "@/components/ui";
-import { requireAdmin } from "@/lib/auth/current";
+import { requireOwner } from "@/lib/auth/current";
 import { getDb } from "@/lib/db/client";
 import { pkr } from "@/lib/format";
 import { listPlans } from "@/lib/members/memberships";
@@ -12,7 +12,7 @@ import { TaxForm } from "./tax-form";
 const length = (months: number) => (months === 12 ? "1 year" : months === 1 ? "1 month" : `${months} months`);
 
 export default async function PlansPage() {
-  const { business } = await requireAdmin();
+  const { business } = await requireOwner();
   const plans = await listPlans(getDb(), business.id);
 
   return (

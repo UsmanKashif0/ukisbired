@@ -2,7 +2,7 @@
 import { and, eq } from "drizzle-orm";
 import { BackLink } from "@/components/back-link";
 import { Card, PageTitle } from "@/components/ui";
-import { requireAdmin } from "@/lib/auth/current";
+import { requireOwner } from "@/lib/auth/current";
 import { getDb } from "@/lib/db/client";
 import { messageTemplates, reminderRules } from "@/lib/db/schema";
 import { DEFAULT_TEMPLATES } from "@/lib/messaging/default-templates";
@@ -11,7 +11,7 @@ import { TEMPLATE_INFO, TEMPLATE_KEYS } from "@/lib/messaging/templates";
 import { ModeForm, ReminderTimesForm, TemplateForm, VariableHelp } from "./message-forms";
 
 export default async function MessageSettingsPage() {
-  const { business } = await requireAdmin();
+  const { business } = await requireOwner();
   const db = getDb();
   const [rules, templates] = await Promise.all([
     db.select().from(reminderRules).where(and(eq(reminderRules.businessId, business.id), eq(reminderRules.active, true))),

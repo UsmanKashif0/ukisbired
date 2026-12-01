@@ -13,7 +13,7 @@ import { localToday } from "@/lib/time";
 import { PayForm } from "./pay-form";
 
 export default async function PayPage({ params }: PageProps<"/dashboard/members/[id]/pay">) {
-  const { business } = await requireAdmin();
+  const { business, admin } = await requireAdmin();
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const db = getDb();
@@ -62,6 +62,7 @@ export default async function PayPage({ params }: PageProps<"/dashboard/members/
               : null
           }
           taxRateBp={business.taxRateBp}
+          canChangeDiscount={admin.role === "owner"}
           today={today}
         />
       </Card>

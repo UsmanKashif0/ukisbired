@@ -27,7 +27,7 @@ const CHANNEL_LABEL: Record<string, string> = {
 };
 
 export default async function RemindersPage() {
-  const { business } = await requireAdmin();
+  const { business, admin } = await requireAdmin();
   const tz = business.timezone;
   const automated = business.messagingMode === "automated";
   const { due, problems, upcoming, sent } = await listStaffMessages(getDb(), business.id);
@@ -54,9 +54,11 @@ export default async function RemindersPage() {
         title="Messages"
         subtitle={automated ? "Sent automatically" : "Tap to send each message from WhatsApp"}
         action={
-          <Link href="/dashboard/settings/messages" className="min-h-11 pt-2 text-sm font-medium text-teal-700">
-            Settings
-          </Link>
+          admin.role === "owner" ? (
+            <Link href="/dashboard/settings/messages" className="min-h-11 pt-2 text-sm font-medium text-teal-700">
+              Settings
+            </Link>
+          ) : undefined
         }
       />
 

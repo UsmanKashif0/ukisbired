@@ -12,8 +12,18 @@ export type ActionResult<T = null> = { ok: true; data: T } | { ok: false; error:
 
 export type AdminContext = Awaited<ReturnType<typeof requireAdmin>>;
 
-export async function runAction<T>(fn: (ctx: AdminContext) => Promise<T>): Promise<ActionResult<T>> {
+export const OWNER_ONLY_MESSAGE = "Only the gym owner can do this.";
+
+/**
+ * `ownerOnly`: employees get a polite refusal. (Buttons for these are hidden
+ * from employees too, but the server must check: anyone can call an action.)
+ */
+export async function runAction<T>(
+  fn: (ctx: AdminContext) => Promise<T>,
+  opts: { ownerOnly?: boolean } = {},
+): Promise<ActionResult<T>> {
   const ctx = await requireAdmin(); // redirects to /login if not logged in
+  if (opts.ownerOnly && ctx.admin.role !== "owner") return { ok: false, error: OWNER_ONLY_MESSAGE };
   try {
     return { ok: true, data: await fn(ctx) };
   } catch (err) {

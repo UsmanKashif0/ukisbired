@@ -3,14 +3,14 @@ import { asc, eq } from "drizzle-orm";
 import Link from "next/link";
 import { BackLink } from "@/components/back-link";
 import { Alert, Card, EmptyState, PageTitle } from "@/components/ui";
-import { requireAdmin } from "@/lib/auth/current";
+import { requireOwner } from "@/lib/auth/current";
 import { getDb } from "@/lib/db/client";
 import { resourceServices, services } from "@/lib/db/schema";
 import { pkr } from "@/lib/format";
 import { ServiceForm } from "./service-form";
 
 export default async function ServicesPage({ searchParams }: PageProps<"/dashboard/settings/services">) {
-  const { business } = await requireAdmin();
+  const { business } = await requireOwner();
   const added = (await searchParams).added === "1";
   const db = getDb();
   const [list, links] = await Promise.all([
