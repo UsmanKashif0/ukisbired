@@ -29,6 +29,7 @@ import type { Db, DbOrTx, Tx } from "@/lib/db/client";
 import { businesses, customers, membershipPlans, memberships, payments } from "@/lib/db/schema";
 import { findOrCreateCustomer } from "@/lib/booking/customers";
 import { SettingsError } from "@/lib/settings/errors";
+import { dayLabel } from "@/lib/format";
 import { addDays, localToday, type LocalDate } from "@/lib/time";
 import { cleanDiscount, discountNote, parseTaxPercent, priceFor, type Discount } from "./pricing";
 import {
@@ -163,8 +164,21 @@ export async function lockMember(tx: Tx, businessId: string, customerId: string)
   return member;
 }
 
-/** Where one person's next period starts (continues if still active). */
-async function nextStart(tx: Tx, customerId: string, today: LocalDate, startOn?: LocalDate): Promise<LocalDate> {
+/**
+ * Where one person's next period starts:
+ *   - still active -> the day after their current period ends (carry straight on);
+ *   - otherwise    -> today, or the chosen earlier date (up to 31 days back),
+ *     but never on or before the last day they already had – nobody pays
+ *     twice for the same day. For the payer that's refused with a clear
+ *     message; a partner on a shared plan simply starts the day after.
+ */
+async function nextStart(
+  tx: Tx,
+  customerId: string,
+  today: LocalDate,
+  startOn: LocalDate | undefined,
+  onOverlap: "refuse" | "move",
+): Promise<LocalDate> {
   const [latest] = await tx
     .select({ endsOn: memberships.endsOn })
     .from(memberships)
@@ -172,9 +186,13 @@ async function nextStart(tx: Tx, customerId: string, today: LocalDate, startOn?:
     .orderBy(desc(memberships.endsOn))
     .limit(1);
   if (latest && latest.endsOn >= today) return addDays(latest.endsOn, 1); // still active: carry straight on
-  const start = startOn && /^\d{4}-\d{2}-\d{2}$/.test(startOn) ? startOn : today;
+  let start = startOn && /^\d{4}-\d{2}-\d{2}$/.test(startOn) ? startOn : today;
   if (start > today) throw new SettingsError("The start date can't be in the future");
   if (start < addDays(today, -31)) throw new SettingsError("The start date can't be more than a month in the past");
+  if (latest && start <= latest.endsOn) {
+    if (onOverlap === "move") start = addDays(latest.endsOn, 1);
+    else throw new SettingsError(`Their last membership ran until ${dayLabel(latest.endsOn)}, so the new one must start after that`);
+  }
   return start;
 }
 
@@ -217,7 +235,7 @@ export async function renewInTx(tx: Tx, input: RenewInput) {
   const groupId = plan.people > 1 ? randomUUID() : null;
 
   const base = { businessId: input.businessId, planId: plan.id, planName: plan.name, groupId };
-  const payerStart = await nextStart(tx, input.customerId, today, input.startOn);
+  const payerStart = await nextStart(tx, input.customerId, today, input.startOn, "refuse");
   const [membership] = await tx
     .insert(memberships)
     .values({
@@ -236,7 +254,7 @@ export async function renewInTx(tx: Tx, input: RenewInput) {
 
   const partners: Membership[] = [];
   for (const partnerId of partnerIds) {
-    const start = await nextStart(tx, partnerId, today, input.startOn);
+    const start = await nextStart(tx, partnerId, today, input.startOn, "move");
     const [row] = await tx
       .insert(memberships)
       .values({ ...base, customerId: partnerId, startsOn: start, endsOn: periodEnd(start, plan.durationMonths), listPricePkr: 0, pricePkr: 0 })
@@ -322,7 +340,11 @@ export async function addMember(db: Db, input: NewMemberInput) {
   return { member, membership };
 }
 
-/** Cancels one membership period (e.g. entered by mistake). */
+/**
+ * Cancels a membership period entered by mistake. On a shared (couple/group)
+ * plan the whole sale is cancelled – everyone on it – so nobody is left with
+ * a free membership. Money already paid stays on record as credit.
+ */
 export async function cancelMembership(db: DbOrTx, businessId: string, membershipId: string, now = new Date()) {
   const [row] = await db
     .update(memberships)
@@ -330,6 +352,12 @@ export async function cancelMembership(db: DbOrTx, businessId: string, membershi
     .where(and(eq(memberships.id, membershipId), eq(memberships.businessId, businessId), eq(memberships.status, "active")))
     .returning();
   if (!row) throw new SettingsError("Membership not found or already cancelled");
+  if (row.groupId) {
+    await db
+      .update(memberships)
+      .set({ status: "cancelled", cancelledAt: now })
+      .where(and(eq(memberships.groupId, row.groupId), eq(memberships.businessId, businessId), eq(memberships.status, "active")));
+  }
   return row;
 }
 

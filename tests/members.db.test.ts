@@ -114,6 +114,17 @@ describe("adding members and renewing", () => {
     await expect(renewMembership(testDb, { businessId: business.id, customerId: other.id, planId: monthly.id, startOn: "2026-10-01", now: NOW })).rejects.toThrow(/month in the past/);
   });
 
+  it("a backdated renewal can't overlap the last membership (nobody pays twice for a day)", async () => {
+    const { business, monthly } = await setup();
+    // Membership 30 Oct – 29 Nov; renewing on 2 Dec, backdated to 25 Nov, would overlap.
+    const { member } = await addMember(testDb, { businessId: business.id, name: "Sana", phone: "03011111111", planId: monthly.id, now: at("2026-10-30") });
+    await expect(
+      renewMembership(testDb, { businessId: business.id, customerId: member.id, planId: monthly.id, startOn: "2026-11-25", now: at("2026-12-02") }),
+    ).rejects.toThrow(/ran until 29 Nov 2026, so the new one must start after that/);
+    const ok = await renewMembership(testDb, { businessId: business.id, customerId: member.id, planId: monthly.id, startOn: "2026-11-30", now: at("2026-12-02") });
+    expect(ok.startsOn).toBe("2026-11-30");
+  });
+
   it("copies the price at the time of sale, so later price changes don't rewrite history", async () => {
     const { business, monthly } = await setup();
     const { member } = await addMember(testDb, { businessId: business.id, name: "Sana", phone: "03011111111", planId: monthly.id, now: NOW });

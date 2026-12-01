@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { businesses, memberships } from "@/lib/db/schema";
 import {
   addMember,
+  cancelMembership,
   createPlan,
   listMembers,
   listPlans,
@@ -178,6 +179,23 @@ describe("couple / group plans", () => {
     await expect(pay([{ name: "Ali", phone: "03011111111" }, { name: "Bano", phone: "03022222222" }])).rejects.toThrow(/covers 2 people/);
     // Nothing half-saved after a refusal.
     expect(await membershipsOf(testDb, business.id, bilal.id)).toHaveLength(0);
+  });
+
+  it("cancelling a shared sale cancels it for everyone on it", async () => {
+    const { business, bilal } = await setup();
+    const plan = await couplePlan(business.id);
+    const { membership, partners } = await recordPayment(testDb, {
+      businessId: business.id,
+      customerId: bilal.id,
+      amountPkr: 0,
+      method: "cash",
+      renewPlanId: plan.id,
+      partners: [{ name: "Sana", phone: "03017654321" }],
+      now: NOW,
+    });
+    await cancelMembership(testDb, business.id, membership!.id, NOW);
+    const [partnerRow] = await membershipsOf(testDb, business.id, partners[0].customerId);
+    expect(partnerRow.status).toBe("cancelled");
   });
 
   it("plans can cover 1–10 people", async () => {

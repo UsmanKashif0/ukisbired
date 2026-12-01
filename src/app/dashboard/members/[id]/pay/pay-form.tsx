@@ -91,6 +91,10 @@ export function PayForm(props: {
   }
   const partnersOk = partners.slice(0, needed).every((p) => p.name.trim().length >= 2 && p.phone.replace(/\D/g, "").length >= 10);
 
+  // A backdated start can't overlap their last membership (nobody pays twice for a day).
+  const monthAgo = addDays(today, -31);
+  const earliestStart = coveredUntil && addDays(coveredUntil, 1) > monthAgo ? addDays(coveredUntil, 1) : monthAgo;
+
   // What the new period will be (same rule as the server: carry on if still active).
   const newStart = active ? addDays(coveredUntil!, 1) : startOn;
   const newEnd = plan ? periodEnd(newStart, plan.durationMonths) : null;
@@ -240,7 +244,7 @@ export function PayForm(props: {
                 id="pay-start"
                 type="date"
                 value={startOn}
-                min={addDays(today, -31)}
+                min={earliestStart}
                 max={today}
                 onChange={(e) => setStartOn(e.target.value || today)}
                 className={inputClass}
