@@ -15,13 +15,22 @@
  *   A period ends the day before the same date N months later
  *   (1 Jan + 1 month -> ends 31 Jan). If that date doesn't exist (31 Jan + 1
  *   month), it ends on the last day of that month (28/29 Feb) – see periodEnd.
+ *
+ * Price at sale (see ./pricing): plan price − discount + the gym's tax. The
+ * member's saved discount is used unless staff change it on the payment form.
+ *
+ * Plans for several people (e.g. a couple plan): the payer and each partner
+ * get their own membership with a shared group_id. The payer's row holds the
+ * whole price; partners' rows are Rs 0 so money is never counted twice.
  */
-import { and, asc, desc, eq, ilike, isNull, or } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Db, DbOrTx, Tx } from "@/lib/db/client";
-import { customers, membershipPlans, memberships, payments } from "@/lib/db/schema";
+import { businesses, customers, membershipPlans, memberships, payments } from "@/lib/db/schema";
 import { findOrCreateCustomer } from "@/lib/booking/customers";
 import { SettingsError } from "@/lib/settings/errors";
 import { addDays, localToday, type LocalDate } from "@/lib/time";
+import { cleanDiscount, discountNote, parseTaxPercent, priceFor, type Discount } from "./pricing";
 import {
   feeStatus,
   memberStatus,
@@ -46,6 +55,8 @@ export interface PlanInput {
   name: string;
   durationMonths: number;
   pricePkr: number;
+  /** How many people one sale covers (1 = normal, 2 = couple plan). */
+  people?: number;
   active?: boolean;
 }
 
@@ -56,7 +67,9 @@ function cleanPlan(input: PlanInput) {
   if (!Number.isInteger(months) || months < 1 || months > 24) throw new SettingsError("Length must be 1 to 24 months");
   const price = Number(input.pricePkr);
   if (!Number.isInteger(price) || price < 0 || price > 10_000_000) throw new SettingsError("Price must be a whole number of rupees");
-  return { name, durationMonths: months, pricePkr: price, active: input.active ?? true };
+  const people = Number(input.people ?? 1);
+  if (!Number.isInteger(people) || people < 1 || people > 10) throw new SettingsError("A plan can cover 1 to 10 people");
+  return { name, durationMonths: months, pricePkr: price, people, active: input.active ?? true };
 }
 
 export async function createPlan(db: DbOrTx, businessId: string, input: PlanInput) {
@@ -89,6 +102,16 @@ export async function listPlans(db: DbOrTx, businessId: string, opts: { activeOn
 // Adding, renewing, cancelling
 // ---------------------------------------------------------------------------
 
+/**
+ * The gym's tax rate for memberships, typed as a percentage ("16", "17.5", "0").
+ * Applies to future sales only: each membership keeps the rate it was sold with.
+ */
+export async function setTaxRate(db: DbOrTx, businessId: string, percent: string | number) {
+  const taxRateBp = parseTaxPercent(percent);
+  await db.update(businesses).set({ taxRateBp }).where(eq(businesses.id, businessId));
+  return taxRateBp;
+}
+
 async function ownPlan(db: DbOrTx, businessId: string, planId: string) {
   const [plan] = await db
     .select()
@@ -101,71 +124,175 @@ async function ownPlan(db: DbOrTx, businessId: string, planId: string) {
 
 export interface RenewInput {
   businessId: string;
+  /** The member who pays (on a multi-person plan, the others are `partnerIds`). */
   customerId: string;
   planId: string;
-  /** Optional chosen start date (local). Ignored while the member is still active. */
+  /** Optional chosen start date (local). Ignored for anyone who is still active. */
   startOn?: LocalDate;
+  /**
+   * Discount for this sale. Leave out to use the member's saved discount;
+   * null = no discount this time.
+   */
+  discount?: Discount | null;
+  /** The other people on a multi-person plan (exactly people − 1 of them). */
+  partnerIds?: string[];
   timezone?: string;
   now?: Date;
 }
 
 /**
- * Locks a member's row until the transaction ends, so two staff renewing or
- * taking a payment for the same member at the same moment queue up instead
- * of clashing. Throws if the member isn't this gym's (or was deleted).
+ * Locks members' rows until the transaction ends, so two staff renewing or
+ * taking a payment for the same person at the same moment queue up instead
+ * of clashing. Locks in a fixed order (by id) so two transactions can never
+ * wait on each other forever. Throws if a member isn't this gym's (or was deleted).
  */
-export async function lockMember(tx: Tx, businessId: string, customerId: string) {
-  const [member] = await tx
+export async function lockMembers(tx: Tx, businessId: string, customerIds: string[]) {
+  const ids = [...new Set(customerIds)].sort();
+  const rows = await tx
     .select()
     .from(customers)
-    .where(and(eq(customers.id, customerId), eq(customers.businessId, businessId)))
+    .where(and(inArray(customers.id, ids), eq(customers.businessId, businessId)))
+    .orderBy(asc(customers.id))
     .for("update");
-  if (!member || member.deletedAt) throw new SettingsError("Member not found");
+  if (rows.length !== ids.length || rows.some((r) => r.deletedAt)) throw new SettingsError("Member not found");
+  return rows;
+}
+
+export async function lockMember(tx: Tx, businessId: string, customerId: string) {
+  const [member] = await lockMembers(tx, businessId, [customerId]);
   return member;
 }
 
-/** The renewal itself. Call inside a transaction AFTER lockMember. */
+/** Where one person's next period starts (continues if still active). */
+async function nextStart(tx: Tx, customerId: string, today: LocalDate, startOn?: LocalDate): Promise<LocalDate> {
+  const [latest] = await tx
+    .select({ endsOn: memberships.endsOn })
+    .from(memberships)
+    .where(and(eq(memberships.customerId, customerId), eq(memberships.status, "active")))
+    .orderBy(desc(memberships.endsOn))
+    .limit(1);
+  if (latest && latest.endsOn >= today) return addDays(latest.endsOn, 1); // still active: carry straight on
+  const start = startOn && /^\d{4}-\d{2}-\d{2}$/.test(startOn) ? startOn : today;
+  if (start > today) throw new SettingsError("The start date can't be in the future");
+  if (start < addDays(today, -31)) throw new SettingsError("The start date can't be more than a month in the past");
+  return start;
+}
+
+/**
+ * The renewal itself. Call inside a transaction AFTER locking the payer and
+ * any partners (lockMembers). Returns the payer's membership and the partners'.
+ */
 export async function renewInTx(tx: Tx, input: RenewInput) {
   const today = localToday(input.timezone ?? "Asia/Karachi", input.now);
   const plan = await ownPlan(tx, input.businessId, input.planId);
 
-  const existing = await tx
-    .select()
-    .from(memberships)
-    .where(and(eq(memberships.customerId, input.customerId), eq(memberships.status, "active")))
-    .orderBy(desc(memberships.endsOn))
-    .limit(1);
-  const latestEnd = existing[0]?.endsOn;
-
-  let startsOn: LocalDate;
-  if (latestEnd && latestEnd >= today) startsOn = addDays(latestEnd, 1); // still active: carry straight on
-  else {
-    startsOn = input.startOn && /^\d{4}-\d{2}-\d{2}$/.test(input.startOn) ? input.startOn : today;
-    if (startsOn > today) throw new SettingsError("The start date can't be in the future");
-    if (startsOn < addDays(today, -31)) throw new SettingsError("The start date can't be more than a month in the past");
+  // Partners: exactly the right number, all different people.
+  const partnerIds = input.partnerIds ?? [];
+  const needed = plan.people - 1;
+  if (partnerIds.length !== needed) {
+    throw new SettingsError(
+      needed === 0
+        ? `"${plan.name}" is for one person`
+        : `"${plan.name}" covers ${plan.people} people – add ${needed === 1 ? "the other person" : `the other ${needed}`}`,
+    );
   }
+  if (new Set([input.customerId, ...partnerIds]).size !== plan.people) throw new SettingsError("Each person on the plan must be different");
 
-  const [row] = await tx
+  // Price: plan price − discount (saved on the payer, unless changed) + the gym's tax.
+  const [[business], [payer]] = await Promise.all([
+    tx.select({ taxRateBp: businesses.taxRateBp }).from(businesses).where(eq(businesses.id, input.businessId)),
+    tx.select().from(customers).where(eq(customers.id, input.customerId)),
+  ]);
+  let discount: Discount | null = null;
+  let reason: string | null = null;
+  if (input.discount === undefined) {
+    if (payer.discountKind && payer.discountValue) {
+      discount = { kind: payer.discountKind as Discount["kind"], value: payer.discountValue };
+      reason = payer.discountReason;
+    }
+  } else if (input.discount !== null) {
+    discount = cleanDiscount(input.discount);
+  }
+  const price = priceFor(plan.pricePkr, discount, business.taxRateBp);
+  const groupId = plan.people > 1 ? randomUUID() : null;
+
+  const base = { businessId: input.businessId, planId: plan.id, planName: plan.name, groupId };
+  const payerStart = await nextStart(tx, input.customerId, today, input.startOn);
+  const [membership] = await tx
     .insert(memberships)
     .values({
-      businessId: input.businessId,
+      ...base,
       customerId: input.customerId,
-      planId: plan.id,
-      planName: plan.name,
-      startsOn,
-      endsOn: periodEnd(startsOn, plan.durationMonths),
-      pricePkr: plan.pricePkr,
+      startsOn: payerStart,
+      endsOn: periodEnd(payerStart, plan.durationMonths),
+      listPricePkr: price.listPricePkr,
+      discountPkr: price.discountPkr,
+      discountNote: discount && price.discountPkr > 0 ? discountNote(discount, reason) : null,
+      taxRateBp: price.taxRateBp,
+      taxPkr: price.taxPkr,
+      pricePkr: price.totalPkr,
     })
     .returning();
-  return row;
+
+  const partners: Membership[] = [];
+  for (const partnerId of partnerIds) {
+    const start = await nextStart(tx, partnerId, today, input.startOn);
+    const [row] = await tx
+      .insert(memberships)
+      .values({ ...base, customerId: partnerId, startsOn: start, endsOn: periodEnd(start, plan.durationMonths), listPricePkr: 0, pricePkr: 0 })
+      .returning();
+    partners.push(row);
+  }
+  return { membership, partners };
 }
 
-/** Adds the next membership period for a member (without a payment). Returns the new membership. */
+/** Adds the next membership period (without a payment). Returns the payer's new membership. */
 export async function renewMembership(db: Db, input: RenewInput) {
   return db.transaction(async (tx) => {
-    await lockMember(tx, input.businessId, input.customerId);
-    return renewInTx(tx, input);
+    await lockMembers(tx, input.businessId, [input.customerId, ...(input.partnerIds ?? [])]);
+    return (await renewInTx(tx, input)).membership;
   });
+}
+
+/** The people who shared a multi-person membership with this one (names), and who paid. */
+export async function groupMembers(db: DbOrTx, businessId: string, groupIds: string[]) {
+  if (groupIds.length === 0) return [];
+  return db
+    .select({ groupId: memberships.groupId, customerId: customers.id, name: customers.name, pays: sql<boolean>`${memberships.pricePkr} <> 0` })
+    .from(memberships)
+    .innerJoin(customers, eq(customers.id, memberships.customerId))
+    .where(and(eq(memberships.businessId, businessId), inArray(memberships.groupId, groupIds)));
+}
+
+// ---------------------------------------------------------------------------
+// Saved discounts
+// ---------------------------------------------------------------------------
+
+/**
+ * Saves (or removes, with null) a member's standing discount. It applies to
+ * their FUTURE renewals; memberships already sold keep their price.
+ */
+export async function setMemberDiscount(
+  db: DbOrTx,
+  businessId: string,
+  customerId: string,
+  input: { kind: string; value: unknown; reason?: string } | null,
+) {
+  let values: { discountKind: string | null; discountValue: number | null; discountReason: string | null };
+  if (input === null) values = { discountKind: null, discountValue: null, discountReason: null };
+  else {
+    const d = cleanDiscount(input);
+    const reason = (input.reason ?? "").trim().replace(/\s+/g, " ");
+    if (reason.length > 80) throw new SettingsError("The reason is too long (max 80 characters)");
+    values = { discountKind: d.kind, discountValue: d.value, discountReason: reason || null };
+  }
+  const [row] = await db
+    .update(customers)
+    .set(values)
+    .where(and(eq(customers.id, customerId), eq(customers.businessId, businessId), isNull(customers.deletedAt)))
+    .returning();
+  if (!row) throw new SettingsError("Member not found");
+  return row;
 }
 
 export interface NewMemberInput {

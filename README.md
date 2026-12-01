@@ -2,9 +2,9 @@
 
 **Membership, payments, check-in and personal training system for gyms in Pakistan.**
 
-> 🏋️ Gym version in progress. Done so far: membership plans, payments and receipts, check-ins,
-> and personal training bookings. Coming next: discounts and tax, staff logins, a Finance section,
-> a simpler dashboard and membership reminders. The earlier clinic/salon/gym version is kept on the
+> 🏋️ Gym version in progress. Done so far: membership plans (including couple plans), discounts,
+> tax, payments and receipts, check-ins, and personal training bookings. Coming next: staff logins,
+> a Finance section, a simpler dashboard and membership reminders. The earlier clinic/salon/gym version is kept on the
 > `v1-multi-business` branch.
 
 Small businesses take bookings by phone, WhatsApp and Instagram, write them in a notebook, and
@@ -97,7 +97,7 @@ It's designed for phones:
 | **Today** | The day's personal training sessions in time order, with quick buttons: Confirm, Arrived, Done, No-show, Cancel. Use ‹ › for other days, and the chips to filter by trainer. The green **✓ Check in** button opens the check-in screen. |
 | **Week** | Seven days at a glance. Tap a day to open it. |
 | **New** (+) | Book a personal training session. Type the phone number first: a returning member's name fills in automatically, and staff are warned if they often don't show up. Pick the session, trainer, day and one of the free times, then Save. |
-| **Customers** | Search by phone (any format, even partial) or name. Each member's page shows their membership, what they owe, payments, check-ins and bookings. **+ Add member** adds someone new. |
+| **Customers** | Search by phone (any format, even partial) or name. Each member's page shows their membership, what they owe, payments, check-ins and bookings. **+ Add member** adds someone new. **Give discount** saves a % or Rs discount (with a reason) that's used at every renewal. |
 | **Check in** | Search by phone or name and tap **Check in**. Expired, overdue or no-membership members get a red warning (they're still checked in). Undo works for today's check-ins. |
 
 Customers with 2 or more no-shows get a ⚠ warning. They are only flagged, never blocked.
@@ -111,7 +111,7 @@ After 10 wrong passwords in 15 minutes, that email is locked out for 15 minutes.
 | Screen | What you can do |
 |---|---|
 | **Business details** | Name, phone, address, and online booking rules: minimum notice, how many days ahead people can book, and the gap between start times. |
-| **Membership plans** | The plans you sell (Monthly, 3 Months, Yearly to start with) and their prices. Add your own, change prices any time (only future sales use the new price), or stop offering a plan. |
+| **Membership plans** | The plans you sell (Monthly, 3 Months, Yearly to start with) and their fees. Add your own, e.g. a **couple plan** (set "People" to 2: one fee and one receipt, and each person gets their own membership). Change fees any time (only future sales use the new fee), or stop offering a plan. The **tax rate** (16% to start, 0 = no tax) is set here too: tax is added on top of the fee, after any discount. |
 | **Trainers & hours** | Add trainers, choose which training sessions each person does, and set their weekly hours. Split shifts (e.g. 10–2 and 5–9) are supported, with a "Copy to all days" shortcut. Untick **Active** when someone leaves; their history is kept. |
 | **Training sessions** | The kinds of personal training members can book: length, price, and whether members can book them online. |
 | **Time off & holidays** | Leave for one person, or the whole business closed (Eid, public holidays). It can be full days or a few hours. |

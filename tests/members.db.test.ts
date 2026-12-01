@@ -13,7 +13,7 @@ import {
   renewMembership,
   updatePlan,
 } from "@/lib/members/memberships";
-import { makeBusiness } from "./helpers/fixtures";
+import { makeBusinessWithoutTax } from "./helpers/fixtures";
 import { migrateTestDb, resetDb, testDb, testSql } from "./helpers/db";
 
 beforeAll(() => migrateTestDb());
@@ -25,7 +25,7 @@ const NOW = new Date("2026-11-29T10:00:00Z");
 const at = (date: string) => new Date(`${date}T10:00:00Z`);
 
 async function setup() {
-  const business = await makeBusiness();
+  const business = await makeBusinessWithoutTax();
   const plans = await listPlans(testDb, business.id);
   const monthly = plans.find((p) => p.name === "Monthly")!;
   const yearly = plans.find((p) => p.name === "Yearly")!;
@@ -194,6 +194,7 @@ describe("listing members", () => {
         startsOn: "2026-11-15",
         endsOn: "2026-12-14",
         pricePkr: 5000,
+        listPricePkr: 5000,
       })),
     );
     expect(await memberCounts(testDb, business, NOW)).toEqual({ active: 20, ending_soon: 0, expired: 0, none: 500, overdue: 20, overduePkr: 100000 });

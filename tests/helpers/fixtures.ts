@@ -1,6 +1,7 @@
 /** Small factory functions that create test data with minimal typing. */
 import { createBusinessWithDefaults } from "@/lib/business/setup";
-import { bookingItems, bookings, customers, resources, services } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
+import { bookingItems, bookings, businesses, customers, resources, services } from "@/lib/db/schema";
 import { testDb } from "./db";
 
 let counter = 0;
@@ -14,6 +15,16 @@ export async function makeBusiness(label = "gym") {
     adminEmail: `admin${counter}@example.test`,
     adminPassword: "password123",
   });
+}
+
+/**
+ * A gym with tax switched off (0%), for tests about dates, payments and
+ * check-ins, so their rupee amounts stay simple. Tax has its own tests.
+ */
+export async function makeBusinessWithoutTax(label = "gym") {
+  const business = await makeBusiness(label);
+  const [row] = await testDb.update(businesses).set({ taxRateBp: 0 }).where(eq(businesses.id, business.id)).returning();
+  return row;
 }
 
 export async function makeResource(businessId: string, name = "Coach Test") {

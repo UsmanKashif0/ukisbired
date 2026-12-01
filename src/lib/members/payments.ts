@@ -16,7 +16,9 @@ import type { Db, DbOrTx, Tx } from "@/lib/db/client";
 import { businesses, customers, memberships, paymentMethod, payments } from "@/lib/db/schema";
 import { SettingsError } from "@/lib/settings/errors";
 import { addDays, localToday, type LocalDate } from "@/lib/time";
-import { lockMember, renewInTx } from "./memberships";
+import { findOrCreateCustomer } from "@/lib/booking/customers";
+import { groupMembers, lockMembers, renewInTx } from "./memberships";
+import type { Discount } from "./pricing";
 import { allocatePayments, feeStatus, paidByMembership, type Membership, type Payment } from "./status";
 
 export type PaymentMethod = (typeof paymentMethod.enumValues)[number];
@@ -48,6 +50,10 @@ export interface RecordPaymentInput {
   renewPlanId?: string;
   /** Start date for the renewal if the member has expired (see renewInTx). */
   renewStartOn?: LocalDate;
+  /** Discount for the renewal. Leave out = the member's saved discount; null = none. */
+  discount?: Discount | null;
+  /** The other people on a multi-person plan, by name + phone (found or added). */
+  partners?: { name: string; phone: string }[];
   timezone?: string;
   now?: Date;
 }
@@ -95,20 +101,28 @@ export async function recordPayment(db: Db, input: RecordPaymentInput) {
   const { amount, paidOn, note } = cleanPayment(input, today);
 
   return db.transaction(async (tx) => {
-    await lockMember(tx, input.businessId, input.customerId);
+    // Partners on a couple/group plan are found by phone, or added as new members.
+    const partnerIds: string[] = [];
+    for (const p of input.renewPlanId ? (input.partners ?? []) : []) {
+      partnerIds.push((await findOrCreateCustomer(tx, input.businessId, p, { updateName: true })).id);
+    }
+    await lockMembers(tx, input.businessId, [input.customerId, ...partnerIds]);
 
     let membership: Membership | null = null;
+    let partners: Membership[] = [];
     if (input.renewPlanId) {
-      membership = await renewInTx(tx, {
+      ({ membership, partners } = await renewInTx(tx, {
         businessId: input.businessId,
         customerId: input.customerId,
         planId: input.renewPlanId,
         startOn: input.renewStartOn,
+        discount: input.discount,
+        partnerIds,
         timezone: input.timezone,
         now: input.now,
-      });
+      }));
     }
-    if (amount === 0) return { payment: null, membership };
+    if (amount === 0) return { payment: null, membership, partners };
 
     const linkTo = membership ?? (await oldestUnpaid(tx, input.businessId, input.customerId));
     const [payment] = await tx
@@ -124,7 +138,7 @@ export async function recordPayment(db: Db, input: RecordPaymentInput) {
         note,
       })
       .returning();
-    return { payment, membership };
+    return { payment, membership, partners };
   });
 }
 
@@ -172,6 +186,8 @@ export interface Receipt {
   business: { name: string; phone: string | null; address: string | null };
   member: { id: string; name: string; phone: string | null };
   membership: Membership | null;
+  /** On a multi-person plan: everyone it covers (payer first). */
+  coversNames: string[];
   /** What the member still owed right after this payment (0 = all paid up). */
   balanceAfterPkr: number;
 }
@@ -211,6 +227,11 @@ export async function getReceipt(db: DbOrTx, businessId: string, paymentId: stri
     business: { name: row.business.name, phone: row.business.phone, address: row.business.address },
     member: { id: row.member.id, name: row.member.name, phone: row.member.phone },
     membership: row.membership,
+    coversNames: row.membership?.groupId
+      ? (await groupMembers(db, businessId, [row.membership.groupId]))
+          .sort((a, b) => Number(b.pays) - Number(a.pays))
+          .map((g) => g.name)
+      : [],
     balanceAfterPkr: balancePkr,
   };
 }

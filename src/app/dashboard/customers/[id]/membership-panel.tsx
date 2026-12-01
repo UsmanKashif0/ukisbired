@@ -6,7 +6,8 @@ import Link from "next/link";
 import { LinkButton } from "@/components/ui";
 import type { DbOrTx } from "@/lib/db/client";
 import { dayLabel, periodLabel, pkr } from "@/lib/format";
-import { memberStatus, membershipsOf, type FeeStatus, type MemberStatus } from "@/lib/members/memberships";
+import { groupMembers, memberStatus, membershipsOf, type FeeStatus, type MemberStatus } from "@/lib/members/memberships";
+import { DiscountForm } from "./discount-form";
 import { checkInHistory } from "@/lib/members/checkins";
 import { METHOD_LABELS, memberFees, paymentsOf } from "@/lib/members/payments";
 import { localToday } from "@/lib/time";
@@ -49,6 +50,7 @@ export async function MembershipPanel(props: {
   business: { id: string; timezone: string };
   customerId: string;
   canPay: boolean;
+  savedDiscount: { kind: "percent" | "amount"; value: number; reason: string | null } | null;
 }) {
   const { db, business, customerId } = props;
   const today = localToday(business.timezone);
@@ -59,12 +61,26 @@ export async function MembershipPanel(props: {
     checkInHistory(db, business, customerId),
   ]);
   const status = memberStatus(periods, today);
+  // Couple/group plans: who else is on each one, and who paid.
+  const groupIds = [...new Set(periods.map((m) => m.groupId).filter((g): g is string => g !== null))];
+  const groups = await groupMembers(db, business.id, groupIds);
+  const shared = (groupId: string | null, pricePkr: number) => {
+    if (!groupId) return "";
+    const others = groups.filter((g) => g.groupId === groupId && g.customerId !== customerId);
+    if (pricePkr > 0) return ` · with ${others.map((o) => o.name).join(", ")}`;
+    const payer = others.find((o) => o.pays);
+    return payer ? ` · paid by ${payer.name}` : "";
+  };
 
   return (
     <section className="space-y-3 rounded-xl bg-white p-4 ring-1 ring-slate-200">
       <div className="space-y-2">
         <StatusLine status={status} />
+        {status.current?.groupId && (
+          <p className="text-sm text-slate-600">{shared(status.current.groupId, status.current.pricePkr).replace(/^ · /, "Shared plan ")}</p>
+        )}
         <FeeLine fee={fee} />
+        {props.canPay && <DiscountForm customerId={customerId} saved={props.savedDiscount} />}
       </div>
       {props.canPay && (
         <LinkButton href={`/dashboard/members/${customerId}/pay`} className="w-full">
@@ -115,7 +131,10 @@ export async function MembershipPanel(props: {
           <ul className="space-y-1 text-sm text-slate-600">
             {periods.slice(0, 12).map((m) => (
               <li key={m.id} className={m.status === "cancelled" ? "text-slate-400 line-through" : ""}>
-                {m.planName} · {periodLabel(m.startsOn, m.endsOn)} · {pkr(m.pricePkr)}
+                {m.planName} · {periodLabel(m.startsOn, m.endsOn)}
+                {m.pricePkr > 0 && ` · ${pkr(m.pricePkr)}`}
+                {m.discountPkr > 0 && <span className="text-teal-700"> ({m.discountNote})</span>}
+                {shared(m.groupId, m.pricePkr)}
               </li>
             ))}
           </ul>

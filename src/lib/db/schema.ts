@@ -105,8 +105,13 @@ export const businesses = pgTable("businesses", {
   /** Gap between offered start times on the booking page (15 = 10:00, 10:15, ...). */
   slotStepMinutes: integer("slot_step_minutes").notNull().default(15),
   messagingMode: messagingMode("messaging_mode").notNull().default("click_to_send"),
+  /**
+   * Tax added to membership prices, in hundredths of a percent ("basis points"):
+   * 1600 = 16%, 1750 = 17.5%, 0 = no tax. Whole numbers avoid rounding surprises.
+   */
+  taxRateBp: integer("tax_rate_bp").notNull().default(1600),
   createdAt: createdAt(),
-});
+}, (t) => [check("businesses_tax_rate", sql`${t.taxRateBp} BETWEEN 0 AND 10000`)]);
 
 // ---------------------------------------------------------------------------
 // admin_users + admin_sessions: the ONE login per business
@@ -255,9 +260,22 @@ export const customers = pgTable(
     /** Set when the owner deletes this customer's data. Name/phone are wiped,
      *  but the anonymous booking rows stay so the reports remain correct. */
     deletedAt: ts("deleted_at"),
+    /**
+     * A standing membership discount for someone the owner knows, applied at
+     * every renewal: kind "percent" (value 1–100) or "amount" (value in Rs).
+     */
+    discountKind: text("discount_kind"),
+    discountValue: integer("discount_value"),
+    discountReason: text("discount_reason"),
     createdAt: createdAt(),
   },
   (t) => [
+    check(
+      "customers_discount",
+      sql`(${t.discountKind} IS NULL AND ${t.discountValue} IS NULL)
+        OR (${t.discountKind} = 'percent' AND ${t.discountValue} BETWEEN 1 AND 100)
+        OR (${t.discountKind} = 'amount' AND ${t.discountValue} BETWEEN 1 AND 10000000)`,
+    ),
     // One customer per phone number per business.
     uniqueIndex("customers_business_phone_uq")
       .on(t.businessId, t.phone)
@@ -485,12 +503,15 @@ export const membershipPlans = pgTable(
     name: text("name").notNull(),
     durationMonths: integer("duration_months").notNull(),
     pricePkr: integer("price_pkr").notNull(),
+    /** How many people one sale covers: 1 normally, 2 for a couple plan, etc. */
+    people: integer("people").notNull().default(1),
     active: boolean("active").notNull().default(true),
     sortOrder: integer("sort_order").notNull().default(0),
     createdAt: createdAt(),
   },
   (t) => [
     index("membership_plans_business_idx").on(t.businessId),
+    check("membership_plans_people", sql`${t.people} BETWEEN 1 AND 10`),
     check("membership_plans_duration", sql`${t.durationMonths} BETWEEN 1 AND 24`),
     check("membership_plans_price", sql`${t.pricePkr} >= 0`),
   ],
@@ -504,8 +525,12 @@ export const membershipStatus = pgEnum("membership_status", ["active", "cancelle
  * in on every day from starts_on to ends_on.
  * "Expired" isn't stored – it simply means ends_on is before today, so it can
  * never be out of date. Renewing adds a new row that starts the day after.
- * The price is copied from the plan, so changing a plan later doesn't change
- * what existing members owe.
+ * The price is worked out at the moment of sale and saved, so changing a plan's
+ * price, a discount or the tax rate later never changes what was sold:
+ *   price_pkr (what's owed) = list_price_pkr − discount_pkr + tax_pkr
+ * Plans for several people (e.g. a couple plan): every person gets their own
+ * row with the same group_id. The person who pays holds the whole price; the
+ * others have price 0, so money is never counted twice.
  */
 export const memberships = pgTable(
   "memberships",
@@ -521,7 +546,18 @@ export const memberships = pgTable(
     planName: text("plan_name").notNull(),
     startsOn: date("starts_on", { mode: "string" }).notNull(),
     endsOn: date("ends_on", { mode: "string" }).notNull(),
+    /** What's owed in total: list price − discount + tax. */
     pricePkr: integer("price_pkr").notNull(),
+    /** The plan's price at the time of sale. */
+    listPricePkr: integer("list_price_pkr").notNull(),
+    discountPkr: integer("discount_pkr").notNull().default(0),
+    /** Why there's a discount, e.g. "20% off – friend of owner". */
+    discountNote: text("discount_note"),
+    /** The tax rate used (basis points, 1600 = 16%) and the tax amount. */
+    taxRateBp: integer("tax_rate_bp").notNull().default(0),
+    taxPkr: integer("tax_pkr").notNull().default(0),
+    /** Same value on every membership sold together on a multi-person plan. */
+    groupId: uuid("group_id"),
     status: membershipStatus("status").notNull().default("active"),
     cancelledAt: ts("cancelled_at"),
     createdAt: createdAt(),
@@ -529,7 +565,10 @@ export const memberships = pgTable(
   (t) => [
     index("memberships_customer_idx").on(t.customerId, t.endsOn),
     index("memberships_business_ends_idx").on(t.businessId, t.endsOn),
+    index("memberships_group_idx").on(t.groupId),
     check("memberships_dates", sql`${t.startsOn} <= ${t.endsOn}`),
+    check("memberships_price_math", sql`${t.pricePkr} = ${t.listPricePkr} - ${t.discountPkr} + ${t.taxPkr}`),
+    check("memberships_amounts", sql`${t.discountPkr} >= 0 AND ${t.taxPkr} >= 0 AND ${t.discountPkr} <= ${t.listPricePkr}`),
   ],
 );
 

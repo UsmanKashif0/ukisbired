@@ -5,7 +5,7 @@ import { deleteCustomerData } from "@/lib/customers/delete-data";
 import { payments } from "@/lib/db/schema";
 import { addMember, cancelMembership, listMembers, listPlans, membershipsOf } from "@/lib/members/memberships";
 import { getReceipt, memberFees, paymentsOf, recordPayment, voidPayment } from "@/lib/members/payments";
-import { makeBusiness } from "./helpers/fixtures";
+import { makeBusinessWithoutTax } from "./helpers/fixtures";
 import { migrateTestDb, resetDb, testDb, testSql } from "./helpers/db";
 
 beforeAll(() => migrateTestDb());
@@ -16,7 +16,7 @@ const NOW = new Date("2026-11-29T10:00:00Z"); // 29 Nov 2026, 3 PM in Karachi
 const at = (date: string) => new Date(`${date}T10:00:00Z`);
 
 async function setup() {
-  const business = await makeBusiness();
+  const business = await makeBusinessWithoutTax();
   const plans = await listPlans(testDb, business.id);
   const monthly = plans.find((p) => p.name === "Monthly")!;
   const yearly = plans.find((p) => p.name === "Yearly")!;

@@ -9,6 +9,7 @@ import { requireAdmin } from "@/lib/auth/current";
 import { getDb } from "@/lib/db/client";
 import { dateAndTime, dayLabel, periodLabel, phoneDisplay, pkr } from "@/lib/format";
 import { METHOD_LABELS, getReceipt } from "@/lib/members/payments";
+import { taxLabel } from "@/lib/members/pricing";
 import { PrintButton, VoidPaymentButton } from "./receipt-actions";
 
 export default async function ReceiptPage({ params, searchParams }: PageProps<"/dashboard/payments/[id]">) {
@@ -27,6 +28,7 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
     ["Date", dayLabel(payment.paidOn)],
     ["Paid by", METHOD_LABELS[payment.method]],
     ...(membership ? ([["For", `${membership.planName}, ${periodLabel(membership.startsOn, membership.endsOn)}`]] as [string, string][]) : []),
+    ...(receipt.coversNames.length > 1 ? ([["Covers", receipt.coversNames.join(", ")]] as [string, string][]) : []),
     ...(payment.note ? ([["Note", payment.note]] as [string, string][]) : []),
   ];
 
@@ -67,6 +69,32 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
             </div>
           ))}
         </dl>
+
+        {/* The membership's price breakdown (fee − discount + tax = total). */}
+        {membership && membership.listPricePkr > 0 && (membership.discountPkr > 0 || membership.taxPkr > 0) && (
+          <dl className="mt-4 space-y-0.5 border-t border-dashed border-slate-300 pt-3 text-sm">
+            <div className="flex justify-between">
+              <dt className="text-slate-500">Membership fee</dt>
+              <dd>{pkr(membership.listPricePkr)}</dd>
+            </div>
+            {membership.discountPkr > 0 && (
+              <div className="flex justify-between gap-3">
+                <dt className="text-slate-500">Discount{membership.discountNote ? ` (${membership.discountNote})` : ""}</dt>
+                <dd className="shrink-0">− {pkr(membership.discountPkr)}</dd>
+              </div>
+            )}
+            {membership.taxPkr > 0 && (
+              <div className="flex justify-between">
+                <dt className="text-slate-500">Tax ({taxLabel(membership.taxRateBp)})</dt>
+                <dd>+ {pkr(membership.taxPkr)}</dd>
+              </div>
+            )}
+            <div className="flex justify-between font-semibold">
+              <dt>Membership total</dt>
+              <dd>{pkr(membership.pricePkr)}</dd>
+            </div>
+          </dl>
+        )}
 
         {voided ? (
           <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-center text-sm font-medium text-red-800">

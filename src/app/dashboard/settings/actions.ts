@@ -11,7 +11,7 @@ import { runAction } from "@/lib/actions";
 import { getDb } from "@/lib/db/client";
 import { bookings } from "@/lib/db/schema";
 import { updateBusinessSettings } from "@/lib/settings/business";
-import { createPlan, updatePlan } from "@/lib/members/memberships";
+import { createPlan, setTaxRate, updatePlan } from "@/lib/members/memberships";
 import { createService, updateService } from "@/lib/settings/services";
 import { createResource, setResourceServices, setWorkingHours, updateResource } from "@/lib/settings/staff";
 import { addTimeOff, deleteTimeOff } from "@/lib/settings/time-off";
@@ -162,10 +162,11 @@ const planSchema = z.object({
   name: z.string(),
   durationMonths: z.coerce.number(),
   pricePkr: z.coerce.number(),
+  people: z.coerce.number().optional(),
   active: z.boolean().optional(),
 });
 
-export async function createPlanAction(input: { name: string; durationMonths: number; pricePkr: number }) {
+export async function createPlanAction(input: { name: string; durationMonths: number; pricePkr: number; people: number }) {
   return runAction(async ({ business }) => {
     const row = await createPlan(getDb(), business.id, planSchema.parse(input));
     refresh();
@@ -173,10 +174,19 @@ export async function createPlanAction(input: { name: string; durationMonths: nu
   });
 }
 
-export async function updatePlanAction(id: string, input: { name: string; durationMonths: number; pricePkr: number; active: boolean }) {
+export async function updatePlanAction(id: string, input: { name: string; durationMonths: number; pricePkr: number; people: number; active: boolean }) {
   return runAction(async ({ business }) => {
     await updatePlan(getDb(), business.id, uuid.parse(id), planSchema.parse(input));
     refresh();
     return null;
+  });
+}
+
+/** Tax on memberships, as a percentage ("16", "17.5", "0" = no tax). Future sales only. */
+export async function setTaxRateAction(percent: string) {
+  return runAction(async ({ business }) => {
+    const bp = await setTaxRate(getDb(), business.id, z.string().max(10).parse(percent));
+    refresh();
+    return { taxRateBp: bp };
   });
 }

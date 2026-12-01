@@ -43,6 +43,13 @@
       "when": 1796080241994,
       "tag": "0005_remove_classes",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796144416028,
+      "tag": "0006_plans_discounts_tax",
+      "breakpoints": true
     }
   ]
 }

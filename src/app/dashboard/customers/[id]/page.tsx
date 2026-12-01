@@ -38,7 +38,17 @@ export default async function CustomerPage({ params }: PageProps<"/dashboard/cus
       />
 
       <div className="space-y-4">
-        <MembershipPanel db={getDb()} business={business} customerId={customer.id} canPay={!customer.deletedAt} />
+        <MembershipPanel
+          db={getDb()}
+          business={business}
+          customerId={customer.id}
+          canPay={!customer.deletedAt}
+          savedDiscount={
+            customer.discountKind && customer.discountValue
+              ? { kind: customer.discountKind as "percent" | "amount", value: customer.discountValue, reason: customer.discountReason }
+              : null
+          }
+        />
 
         <Card>
           <div className="flex flex-wrap items-center gap-2">

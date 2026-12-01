@@ -9,7 +9,7 @@ import { runAction } from "@/lib/actions";
 import { getDb } from "@/lib/db/client";
 import { checkIn, undoCheckIn } from "@/lib/members/checkins";
 import type { Warning } from "@/lib/members/checkins-shared";
-import { addMember } from "@/lib/members/memberships";
+import { addMember, setMemberDiscount } from "@/lib/members/memberships";
 import { PAYMENT_METHODS, recordPayment, voidPayment } from "@/lib/members/payments";
 
 const uuid = z.string().uuid();
@@ -32,6 +32,9 @@ const paymentSchema = z.object({
   note: z.string().max(500).optional(),
   renewPlanId: uuid.optional(),
   renewStartOn: isoDate.optional(),
+  /** Left out = the member's saved discount; null = no discount this time. */
+  discount: z.object({ kind: z.enum(["percent", "amount"]), value: z.coerce.number() }).nullable().optional(),
+  partners: z.array(z.object({ name: z.string().max(100), phone: z.string().max(30) })).max(9).optional(),
 });
 
 export async function recordPaymentAction(customerId: string, input: z.input<typeof paymentSchema>) {
@@ -91,6 +94,19 @@ export async function checkInAction(customerId: string) {
 export async function undoCheckInAction(checkInId: string) {
   return runAction(async ({ business }) => {
     await undoCheckIn(getDb(), business, uuid.parse(checkInId));
+    refresh();
+    return null;
+  });
+}
+
+/** Saves (or removes, with null) a member's standing discount for future renewals. */
+export async function setMemberDiscountAction(customerId: string, input: { kind: string; value: number; reason?: string } | null) {
+  return runAction(async ({ business }) => {
+    const parsed = z
+      .object({ kind: z.enum(["percent", "amount"]), value: z.coerce.number(), reason: z.string().max(200).optional() })
+      .nullable()
+      .parse(input);
+    await setMemberDiscount(getDb(), business.id, uuid.parse(customerId), parsed);
     refresh();
     return null;
   });

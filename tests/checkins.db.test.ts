@@ -6,7 +6,7 @@ import { checkIns } from "@/lib/db/schema";
 import { checkIn, checkInHistory, searchForCheckIn, todaysCheckIns, undoCheckIn } from "@/lib/members/checkins";
 import { addMember, listPlans } from "@/lib/members/memberships";
 import { recordPayment } from "@/lib/members/payments";
-import { makeBusiness } from "./helpers/fixtures";
+import { makeBusinessWithoutTax } from "./helpers/fixtures";
 import { migrateTestDb, resetDb, testDb, testSql } from "./helpers/db";
 
 beforeAll(() => migrateTestDb());
@@ -17,7 +17,7 @@ const NOW = new Date("2026-11-29T02:30:00Z"); // 29 Nov 2026, 7:30 AM in Karachi
 const at = (iso: string) => new Date(iso);
 
 async function setup() {
-  const business = await makeBusiness();
+  const business = await makeBusinessWithoutTax();
   const monthly = (await listPlans(testDb, business.id)).find((p) => p.name === "Monthly")!;
   const join = async (name: string, phone: string, opts: { paid?: number; now?: Date } = {}) => {
     const { member } = await addMember(testDb, { businessId: business.id, name, phone });
